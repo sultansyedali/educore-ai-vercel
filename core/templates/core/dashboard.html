@@ -1,0 +1,419 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a1a3a">
+<link rel="manifest" href="/manifest.json">
+<title>EduCore AI — Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,"Segoe UI",Arial,sans-serif;background:#081226;color:#e8eefc}
+a{color:#6db3ff;text-decoration:none}
+.layout{display:flex;min-height:100vh}
+/* ---------- Sidebar ---------- */
+.sidebar{width:254px;flex:0 0 254px;background:linear-gradient(180deg,#0b1e42,#081630);border-right:1px solid #1c3563;
+padding:20px 14px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+.logo{display:flex;align-items:center;gap:10px;padding:2px 8px 18px}
+.logo .cap{font-size:34px}.logo h1{margin:0;font-size:21px;font-weight:800;color:#fff}
+.logo small{display:block;color:#8fa8d8;font-size:11px;font-weight:500}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;color:#c4d4f5;font-size:14.5px;font-weight:500}
+.nav a:hover{background:#12295a;color:#fff}
+.nav a.active{background:linear-gradient(90deg,#1f7bff,#155bd6);color:#fff;font-weight:700;box-shadow:0 6px 16px rgba(31,123,255,.35)}
+.nav a .ic{width:20px;text-align:center}
+.plan{margin-top:auto;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.45);border-radius:14px;padding:13px 14px}
+.plan b{color:#fbbf24;font-size:14px}.plan div{color:#dbe7ff;font-size:12.5px;margin-top:3px;line-height:1.5}
+.logout{margin-top:12px}
+.logout button{width:100%;background:#0d2149;border:1px solid #27467f;color:#dbe7ff;padding:11px;border-radius:10px;cursor:pointer;font-size:14px;font-weight:600}
+.logout button:hover{background:#14306e;color:#fff}
+/* ---------- Main ---------- */
+.main{flex:1;min-width:0;padding:20px 26px 30px;background:radial-gradient(1000px 500px at 90% -10%,#10295a 0%,transparent 55%),#081226}
+.topbar{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.search{flex:1;max-width:520px;display:flex;align-items:center;gap:8px;background:#0d2149;border:1px solid #27467f;border-radius:999px;padding:10px 16px}
+.search input{flex:1;background:transparent;border:0;outline:none;color:#fff;font-size:14px}
+.search input::placeholder{color:#7d94c4}
+.bell{position:relative;background:#0d2149;border:1px solid #27467f;border-radius:50%;width:42px;height:42px;display:flex;align-items:center;justify-content:center;font-size:18px}
+.bell .bdg{position:absolute;top:-4px;right:-4px;background:#ef4444;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 6px}
+.tenantchip{background:#0d2149;border:1px solid #27467f;border-radius:10px;padding:9px 14px;font-size:13.5px;color:#dbe7ff;white-space:nowrap}
+.userchip{display:flex;align-items:center;gap:10px;background:#0d2149;border:1px solid #27467f;border-radius:999px;padding:5px 14px 5px 5px}
+.avatar{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#2563eb);display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff}
+.userchip b{font-size:13.5px;color:#fff;display:block;line-height:1.2}.userchip span{font-size:11.5px;color:#8fa8d8}
+.welcome{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.welcome h2{margin:0;font-size:27px;color:#fff}.welcome p{margin:5px 0 0;color:#8fa8d8;font-size:14px}
+.datepill{background:#0d2149;border:1px solid #27467f;border-radius:10px;padding:9px 14px;font-size:13.5px;color:#dbe7ff}
+/* ---------- Cards & grids ---------- */
+.grid{display:grid;gap:16px}
+.stats{grid-template-columns:repeat(4,1fr);margin:18px 0 16px}
+.stat{border-radius:16px;padding:20px;color:#fff;min-height:128px;box-shadow:0 12px 26px rgba(0,0,0,.35)}
+.stat .ic{font-size:24px;opacity:.95}.stat b{font-size:31px;display:block;margin-top:8px}
+.stat span{font-size:14px;opacity:.92}.stat small{display:block;margin-top:6px;font-size:12.5px;opacity:.85}
+.s-blue{background:linear-gradient(135deg,#2b83ff,#155bd6)}.s-green{background:linear-gradient(135deg,#10b981,#0a8a63)}
+.s-purple{background:linear-gradient(135deg,#8b5cf6,#6d28d9)}.s-orange{background:linear-gradient(135deg,#f59e0b,#ea580c)}
+.row1{grid-template-columns:5fr 3fr 4fr}.row2{grid-template-columns:4fr 4fr 4fr}
+.card{background:linear-gradient(180deg,#0e2350,#0b1c40);border:1px solid #1e3a6e;border-radius:16px;padding:18px 20px}
+.card h3{margin:0 0 4px;font-size:17px;color:#fff}.card h4{color:#fff;margin:16px 0 6px}
+.card .sub{color:#8fa8d8;font-size:12.5px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+td,th{padding:8px 9px;border-bottom:1px solid #1c3563;text-align:left;color:#dbe7ff}
+th{color:#8fa8d8;font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.4px}
+.note{color:#8fa8d8;font-size:13px;line-height:1.6}
+.qa{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.qa a{background:#10295a;border:1px solid #27467f;border-radius:12px;padding:14px 6px;text-align:center;color:#dbe7ff;font-size:12.5px;font-weight:600}
+.qa a:hover{background:#14306e;color:#fff}.qa a .ic{font-size:21px;display:block;margin-bottom:6px}
+.ai-bubble{background:#14306e;border:1px solid #2b4f8f;border-radius:12px;padding:11px 13px;font-size:13.5px;color:#eaf1ff;margin:10px 0}
+.ai-ask{display:flex;gap:8px;margin-top:10px}
+.ai-ask input{flex:1;background:#081630;border:1px solid #27467f;color:#fff;border-radius:999px;padding:10px 14px;font-size:13.5px;outline:none}
+.ai-ask button{background:linear-gradient(90deg,#1f7bff,#155bd6);border:0;color:#fff;border-radius:999px;padding:10px 16px;cursor:pointer;font-weight:700}
+.chip{display:inline-block;background:#10295a;border:1px solid #2b4f8f;color:#a9c6ff;border-radius:999px;padding:4px 11px;font-size:12px;margin:3px 3px 0 0;cursor:pointer}
+.act{display:flex;gap:11px;padding:9px 0;border-bottom:1px solid #1c3563}.act:last-child{border-bottom:0}
+.act .ic{width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:#10295a;display:flex;align-items:center;justify-content:center;font-size:15px}
+.act b{color:#fff;font-size:13.5px;display:block}.act span{color:#8fa8d8;font-size:12px}
+.act time{margin-left:auto;color:#7d94c4;font-size:11.5px;white-space:nowrap}
+.perf{display:flex;align-items:center;gap:11px;padding:9px 0;border-bottom:1px solid #1c3563}.perf:last-child{border-bottom:0}
+.perf .avatar{width:36px;height:36px;font-size:13px}
+.perf b{color:#fff;font-size:14px}.bar{flex:1;height:8px;background:#10295a;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#22c55e,#2dd4bf)}
+.perf .pct{font-weight:700;color:#fff;font-size:13.5px;min-width:48px;text-align:right}
+.mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.mini .m{background:#0b1c40;border:1px solid #1e3a6e;border-radius:12px;padding:13px}
+.mini .m b{font-size:22px;color:#fff;display:block}.mini .m span{color:#8fa8d8;font-size:12.5px}
+.donutwrap{display:flex;align-items:center;gap:18px;margin-top:8px}
+.legend{font-size:13px;color:#dbe7ff;line-height:2}.legend b{color:#fff}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+.footer{display:flex;gap:26px;flex-wrap:wrap;margin-top:18px;color:#8fa8d8;font-size:13px}
+section.card{margin-top:16px}
+#ttGrid td{font-size:12.5px}#ttGrid td b{color:#fff}
+.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:#1f7bff;color:#fff;padding:8px 12px;border-radius:8px;z-index:9}
+@media(max-width:1100px){.stats{grid-template-columns:repeat(2,1fr)}.row1,.row2{grid-template-columns:1fr}.sidebar{display:none}}
+</style></head><body>
+<a href="#mainContent" class="skip">Skip to dashboard content</a>
+<div class="layout">
+<!-- ================= SIDEBAR ================= -->
+<aside class="sidebar" aria-label="Main navigation">
+<div class="logo"><span class="cap" aria-hidden="true">🎓</span><h1>EduCore AI<small>Learn · Manage · Grow</small></h1></div>
+<nav class="nav">
+<a href="#top" class="active"><span class="ic">🏠</span>Dashboard</a>
+<a href="#sec-students"><span class="ic">👥</span>Students</a>
+<a href="#sec-students"><span class="ic">📋</span>Admissions</a>
+<a href="#sec-operations"><span class="ic">✅</span>Attendance</a>
+<a href="#sec-fees"><span class="ic">💰</span>Fees &amp; Finance</a>
+<a href="#sec-timetable"><span class="ic">🗓️</span>Timetable</a>
+<a href="#sec-results"><span class="ic">📝</span>Exams &amp; Results</a>
+<a href="#sec-lms"><span class="ic">💻</span>LMS</a>
+<a href="#sec-operations"><span class="ic">🚌</span>Transport</a>
+<a href="#sec-operations"><span class="ic">📚</span>Library</a>
+<a href="#sec-operations"><span class="ic">📦</span>Inventory</a>
+<a href="#sec-operations"><span class="ic">🛏️</span>Hostel</a>
+<a href="#sec-payroll"><span class="ic">💵</span>Payroll</a>
+<a href="#sec-operations"><span class="ic">🎓</span>Certificates</a>
+<a href="#sec-ai"><span class="ic">🤖</span>AI Assistant</a>
+<a href="#sec-integrations"><span class="ic">🔗</span>Integrations</a>
+<a href="#sec-modules"><span class="ic">⚙️</span>Modules &amp; API</a>
+</nav>
+<div class="plan"><b>👑 {% if plan_name %}{{ plan_name }} Plan{% else %}Plan{% endif %}</b>
+<div>{% if tenant_name %}{{ tenant_name }}{% endif %}{% if subscription_status %}<br>Status: {{ subscription_status }}{% endif %}</div></div>
+<form class="logout" method="post" action="/logout/">{% csrf_token %}<button type="submit" aria-label="Log out of EduCore AI">↩&nbsp; Logout</button></form>
+</aside>
+<!-- ================= MAIN ================= -->
+<main class="main" id="mainContent" aria-label="EduCore AI dashboard">
+<div class="topbar" id="top">
+<div class="search"><span aria-hidden="true">🔍</span><input id="searchBox" type="search" placeholder="Search anything...  (Ctrl + K)" aria-label="Search dashboard sections"></div>
+<div class="bell" aria-label="Notifications">🔔<span class="bdg" id="bellBadge" style="display:none"></span></div>
+<div class="tenantchip">🏛️ {{ tenant_name }}</div>
+<div class="userchip"><span class="avatar" aria-hidden="true">{{ display_name|first|upper }}</span><span><b>{{ display_name }}</b><span>{{ role }}{% if tenant_name %} · {{ tenant_name }}{% endif %}</span></span></div>
+</div>
+<div class="welcome"><div><h2>Welcome Back, {{ display_name }} 👋</h2>
+<p>Here's what's happening at {{ tenant_name }} today.</p></div>
+<div class="datepill">📅 {{ today|date:"D, M d, Y" }}</div></div>
+<!-- Stat cards -->
+<div class="grid stats">
+<div class="stat s-blue"><span class="ic">👥</span><b id="students">—</b><span>Total Students</span><small id="studentsSub">Loading…</small></div>
+<div class="stat s-green"><span class="ic">🧑‍🏫</span><b id="staff">—</b><span>Total Staff</span><small>All staff records</small></div>
+<div class="stat s-purple"><span class="ic">✅</span><b id="att">—</b><span>Attendance Rate</span><small>Today, all sections</small></div>
+<div class="stat s-orange"><span class="ic">💰</span><b id="collected">—</b><span>Fees Collected</span><small id="duesSub">Loading…</small></div>
+</div>
+<!-- Row 1: chart / quick actions / AI -->
+<div class="grid row1">
+<div class="card"><h3>📊 Academic Overview</h3><div class="sub" id="chartSub">Latest published exam — student percentages</div>
+<svg id="chart" viewBox="0 0 520 220" width="100%" height="200" role="img" aria-label="Academic overview chart" style="margin-top:10px"></svg>
+<p class="note" id="chartNote">Loading real results data…</p></div>
+<div class="card"><h3>⚡ Quick Actions</h3><div class="sub">Jump to a working module</div>
+<div class="qa">
+<a href="#sec-students"><span class="ic">👥</span>Students</a>
+<a href="#sec-timetable"><span class="ic">🗓️</span>Timetable</a>
+<a href="#sec-results"><span class="ic">📝</span>Results</a>
+<a href="#sec-lms"><span class="ic">💻</span>LMS</a>
+<a href="#sec-operations"><span class="ic">🚌</span>Operations</a>
+<a href="#sec-payroll"><span class="ic">💵</span>Payroll</a>
+</div>
+<p class="note" style="margin-top:12px">Full data entry and actions are available through the secured module APIs — see <a href="#sec-modules">Modules &amp; API</a>.</p></div>
+<div class="card" id="sec-ai"><h3>🤖 AI Assistant</h3><div class="sub">Governed local insights — <span id="aiTitle">your data only</span></div>
+<div class="ai-bubble">Ask me anything about your institution…</div>
+<div id="aiInsights" class="note">Loading insights…</div>
+<div class="ai-ask"><input id="aiInput" type="text" placeholder="Type your question..." aria-label="Ask the AI assistant"><button type="button" onclick="askAI()" aria-label="Send question">➤</button></div>
+<div id="aiAnswer" class="note" style="margin-top:8px" role="status" aria-live="polite"></div>
+<div class="sub" style="margin-top:10px">Popular Queries:</div><div id="aiQuestions"></div>
+<p class="note" style="margin-top:10px">Ye assistant koi LLM ya external AI service nahi hai — ye sirf supported sawalon ka jawab aap ke tenant aur role ke allowed data se deta hai; har sawal audit log mein record hota hai.</p></div>
+</div>
+<!-- Row 2: activities / performers / fees donut -->
+<div class="grid row2" style="margin-top:16px">
+<div class="card"><h3>Recent Activities</h3><div class="sub">Latest audit events in your institution</div><div id="activities"><p class="note">Loading…</p></div></div>
+<div class="card"><h3>Top Performers</h3><div class="sub" id="perfSub">Latest published exam</div><div id="performers"><p class="note">Loading…</p></div></div>
+<div class="card" id="sec-fees"><h3>Fee Collection Summary</h3><div class="sub">All invoices to date</div>
+<div class="donutwrap">
+<svg viewBox="0 0 120 120" width="128" height="128" role="img" aria-label="Fee collection donut chart">
+<circle cx="60" cy="60" r="50" fill="none" stroke="#f59e0b" stroke-width="15"></circle>
+<circle id="donutArc" cx="60" cy="60" r="50" fill="none" stroke="#22c55e" stroke-width="15" stroke-linecap="round" transform="rotate(-90 60 60)" stroke-dasharray="0 314"></circle>
+<text id="donutPct" x="60" y="60" text-anchor="middle" fill="#fff" font-size="21" font-weight="800">—</text>
+<text x="60" y="78" text-anchor="middle" fill="#8fa8d8" font-size="9.5">Collection Rate</text></svg>
+<div class="legend"><span class="dot" style="background:#22c55e"></span>Collected <b id="lgCollected">—</b><br>
+<span class="dot" style="background:#f59e0b"></span>Pending <b id="lgPending">—</b><br>
+Total <b id="lgTotal">—</b></div></div></div>
+</div>
+<!-- ================= SECTIONS ================= -->
+<section class="card" id="sec-students"><h3>👥 Students &amp; Admissions</h3>
+<div class="sub">Real records from the students &amp; admissions APIs</div>
+<div class="grid" style="grid-template-columns:1fr 1fr;margin-top:10px">
+<div><h4 style="margin-top:0">Students</h4><table id="stuTable"><tr><th>Admission No</th><th>Name</th><th>Status</th></tr></table></div>
+<div><h4 style="margin-top:0">Admissions — Pending (<span id="admCount">—</span>)</h4><table id="admTable"><tr><th>Applicant</th><th>Status</th><th>Applied</th></tr></table></div>
+</div></section>
+<section class="card" id="sec-timetable"><h3>🗓️ Timetable — Week Grid <span id="ttTitle" class="sub"></span></h3>
+<div style="overflow-x:auto"><table id="ttGrid"><tr><th>Time</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th></tr></table></div>
+<p class="note" id="ttNote">Asal timetable API se load hoga. Double-booking (teacher / room / section) server par reject hoti hai.</p></section>
+<section class="card" id="sec-results"><h3>📝 Exams &amp; Results — Top Results <span id="resTitle" class="sub"></span></h3>
+<table id="resTable"><tr><th>Rank</th><th>Student</th><th>Total</th><th>Percentage</th><th>Grade</th><th>GPA</th><th>Status</th></tr></table>
+<p class="note" id="resNote">Results sirf publish hone ke baad students/guardians ko nazar aate hain. Report card: /api/v1/results/report-card/?student=ID&amp;exam=ID</p></section>
+<section class="card" id="sec-lms"><h3>💻 LMS &amp; Assignments <span id="lmsTitle" class="sub"></span></h3>
+<div id="lmsCourses" class="note" style="margin:8px 0">Loading…</div>
+<table id="lmsAssignTable"><tr><th>Assignment</th><th>Due</th><th>Max</th><th>Submissions</th><th>Graded</th></tr></table>
+<h4>Recent Graded Submissions</h4>
+<table id="lmsSubTable"><tr><th>Student</th><th>Assignment</th><th>Marks</th><th>Late</th><th>Feedback</th></tr></table>
+<h4>Quiz Attempts</h4>
+<table id="lmsQuizTable"><tr><th>Student</th><th>Quiz</th><th>Score</th><th>Percentage</th></tr></table>
+<p class="note">Late submissions auto-flag hoti hain. Quiz ke sahi jawabaat student ko API mein nazar nahi aate.</p></section>
+<section class="card" id="sec-operations"><h3>🚌 Operations — Transport, Library, Inventory, Hostel, Certificates <span id="opsTitle" class="sub"></span></h3>
+<div class="mini" style="margin-top:10px">
+<div class="m"><span>Vehicles / Routes</span><b id="opsVehicles">—</b></div>
+<div class="m"><span>Transport Students</span><b id="opsTransport">—</b></div>
+<div class="m"><span>Library Items</span><b id="opsLibrary">—</b></div>
+<div class="m"><span>Active Loans</span><b id="opsLoans">—</b></div>
+<div class="m"><span>Overdue Loans</span><b id="opsOverdue">—</b></div>
+<div class="m"><span>Inventory Items</span><b id="opsInventory">—</b></div>
+<div class="m"><span>Low Stock</span><b id="opsLowStock">—</b></div>
+<div class="m"><span>Hostel Beds Occupied</span><b id="opsHostel">—</b></div>
+<div class="m"><span>Certificates Issued</span><b id="opsCerts">—</b></div>
+</div>
+<h4>Library — Active &amp; Overdue Loans</h4>
+<table id="opsLoanTable"><tr><th>Book</th><th>Borrower</th><th>Due</th><th>Status</th></tr></table>
+<h4>Certificates — Recently Issued</h4>
+<table id="opsCertTable"><tr><th>Serial</th><th>Student</th><th>Certificate</th><th>Status</th><th>Verify Code</th></tr></table>
+<p class="note">Operations ki tehreer sirf Owner / Admin / Principal kar sakte hain; library issue/return teacher bhi kar sakta hai. Certificate verify: /api/v1/certificates/verify/?code=CODE</p></section>
+<section class="card" id="sec-integrations"><h3>🔗 Integrations &amp; Mobile Readiness <span id="intTitle" class="sub"></span></h3>
+<div class="mini" style="margin-top:10px">
+<div class="m"><span>Channel Configs</span><b id="intConfigs">—</b></div>
+<div class="m"><span>Queued Messages</span><b id="intMessages">—</b></div>
+<div class="m"><span>Calendar Events</span><b id="intEvents">—</b></div>
+<div class="m"><span>QR Sessions</span><b id="intQR">—</b></div>
+</div>
+<table id="intMsgTable" style="margin-top:10px"><tr><th>Channel</th><th>Recipient</th><th>Template</th><th>Status</th></tr></table>
+<p class="note">Ye sirf local stub hai: messages queue hote hain, dispatch par status <b>stubbed_not_sent</b> hota hai — koi email, SMS ya WhatsApp asal mein send nahi hota. Dashboard PWA-ready hai (manifest + service worker).</p></section>
+<section class="card" id="sec-payroll"><h3>💵 Payroll — Latest Payslips</h3>
+<table id="payTable"><tr><th>Staff</th><th>Basic</th><th>Allowances</th><th>Deductions</th><th>Net Pay</th></tr></table>
+<p class="note">Payroll sirf Owner / Admin / Accountant generate aur approve kar sakte hain.</p></section>
+<section class="card" id="sec-modules"><h3>⚙️ Modules &amp; API</h3>
+<table><tr><th>Module</th><th>API</th></tr>
+<tr><td>Students / Guardians</td><td>/api/v1/students/ • /api/v1/guardians/</td></tr>
+<tr><td>Admissions → Enrolment</td><td>/api/v1/admissions/ • POST /convert/</td></tr>
+<tr><td>Attendance</td><td>/api/v1/attendance-sessions/ • /api/v1/attendance-records/</td></tr>
+<tr><td>Fees, Invoices, Payments, Receipts</td><td>/api/v1/invoices/ • /api/v1/payments/ • /api/v1/receipts/</td></tr>
+<tr><td>Notices, Audit, Plans</td><td>/api/v1/announcements/ • /api/v1/audit-events/ • /api/v1/plans/</td></tr>
+<tr><td>Timetable (Rooms, Availability, Slots)</td><td>/api/v1/rooms/ • /api/v1/teacher-availability/ • /api/v1/timetable-slots/</td></tr>
+<tr><td>Payroll (Components, Salaries, Payslips)</td><td>/api/v1/salary-components/ • /api/v1/staff-salaries/ • /api/v1/payroll-periods/ • /api/v1/payslips/</td></tr>
+<tr><td>Exams &amp; Results (Grade Scales, Marks, Report Cards)</td><td>/api/v1/grade-scales/ • /api/v1/exams/ • /api/v1/marks/ • /api/v1/results/ • /api/v1/results/report-card/</td></tr>
+<tr><td>LMS &amp; Assignments (Courses, Lessons, Submissions, Quizzes)</td><td>/api/v1/course-spaces/ • /api/v1/lessons/ • /api/v1/assignments/ • /api/v1/submissions/ • /api/v1/quizzes/ • /api/v1/lms/my-progress/</td></tr>
+<tr><td>Operations (Transport, Library, Inventory, Hostel, Certificates)</td><td>/api/v1/vehicles/ • /api/v1/routes/ • /api/v1/library-items/ • /api/v1/loans/ • /api/v1/inventory-items/ • /api/v1/hostels/ • /api/v1/certificates/ • /api/v1/certificates/verify/</td></tr>
+<tr><td>AI Assistant (local governed rules/statistics — no external AI)</td><td>POST /api/v1/ai/ask/ • GET /api/v1/ai/insights/ • GET /api/v1/ai/at-risk/</td></tr>
+<tr><td>Integrations (config + queued stubs only — nothing is sent)</td><td>/api/v1/integrations/configs/ • /api/v1/integrations/messages/ • POST /api/v1/integrations/send/</td></tr>
+<tr><td>Calendar Events &amp; QR Attendance</td><td>/api/v1/events/ • /api/v1/qr-attendance-sessions/ • POST /api/v1/qr-attendance/check-in/</td></tr>
+<tr><td>PWA Readiness</td><td>/manifest.json • /service-worker.js</td></tr>
+<tr><td>API Docs (OpenAPI)</td><td><a href="/api/v1/docs/">/api/v1/docs/</a></td></tr></table>
+<p class="note">AI Assistant local governed rules/statistics engine hai — koi external ya paid AI API use nahi hoti. WhatsApp/SMS sending aur payment gateway abhi hain nahi; integrations sirf queued stubs hain.</p></section>
+<div class="footer"><span>🛡️ Enterprise-Grade Security</span><span>☁️ Multi-Tenant SaaS Solution</span><span>🤖 Local Governed AI Insights</span><span>📱 PWA Ready</span><span style="margin-left:auto">🎓 EduCore AI — Smarter Education. A Brighter Future.</span></div>
+</main>
+</div>
+<script>
+const CSRF_TOKEN="{{ csrf_token }}";
+function csrf(){ const m=document.cookie.match(/csrftoken=([^;]+)/); return m?m[1]:CSRF_TOKEN; }
+function fmt(n){ const x=parseFloat(n); if(isNaN(x)) return n; return x.toLocaleString('en-US',{maximumFractionDigits:0}); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+async function load(){
+ const r=await fetch('/api/v1/stats/'); if(!r.ok){return}
+ const d=await r.json();
+ students.textContent=d.students; staff.textContent=d.staff; att.textContent=d.attendance_today_percent+'%';
+ studentsSub.textContent='▲ '+d.admissions_pending+' admissions pending review';
+ collected.textContent=d.currency+' '+fmt(d.fees_collected); duesSub.textContent='▼ Dues: '+d.currency+' '+fmt(d.fees_dues);
+ if(d.admissions_pending>0){ bellBadge.style.display='block'; bellBadge.textContent=d.admissions_pending; }
+ const total=parseFloat(d.fees_total)||0, col=parseFloat(d.fees_collected)||0, due=parseFloat(d.fees_dues)||0;
+ const pct=total>0?Math.round(col*1000/total)/10:0;
+ donutPct.textContent=(total>0?pct+'%':'—');
+ donutArc.setAttribute('stroke-dasharray',(total>0?(pct*3.14):0)+' 314');
+ lgCollected.textContent=d.currency+' '+fmt(col); lgPending.textContent=d.currency+' '+fmt(due); lgTotal.textContent=d.currency+' '+fmt(total);
+ loadStudents(); loadActivities(); loadTimetable(); loadPayroll(); loadResults(); loadLMS(); loadOperations(); loadAI(); loadIntegrations();
+}
+async function loadStudents(){
+ try{
+  const r=await fetch('/api/v1/students/'); if(!r.ok) return; const d=await r.json();
+  let h='<tr><th>Admission No</th><th>Name</th><th>Status</th></tr>';
+  for(const s of (d.results||[]).slice(0,10)){ h+='<tr><td>'+esc(s.admission_no)+'</td><td><b style="color:#fff">'+esc(s.full_name)+'</b></td><td>'+esc(s.status)+'</td></tr>'; }
+  stuTable.innerHTML=h;
+  const ar=await fetch('/api/v1/admissions/'); if(!ar.ok) return; const ad=await ar.json();
+  const pend=(ad.results||[]).filter(a=>a.status==='pending');
+  admCount.textContent=pend.length;
+  let h2='<tr><th>Applicant</th><th>Status</th><th>Applied</th></tr>';
+  for(const a of pend.slice(0,8)){ h2+='<tr><td>'+esc(a.applicant_name)+'</td><td>'+esc(a.status)+'</td><td>'+esc(String(a.created_at||'').slice(0,10))+'</td></tr>'; }
+  admTable.innerHTML=pend.length?h2:'<tr><th>Applicant</th><th>Status</th><th>Applied</th></tr><tr><td colspan="3" class="note">No pending admissions.</td></tr>';
+ }catch(e){}
+}
+async function loadActivities(){
+ try{
+  const r=await fetch('/api/v1/audit-events/'); if(!r.ok) return; const d=await r.json();
+  const rows=(d.results||[]).slice(0,6);
+  if(!rows.length){ activities.innerHTML='<p class="note">No audit events yet.</p>'; return; }
+  activities.innerHTML=rows.map(e=>{
+   const title=esc(String(e.action||'event').replace(/[._]/g,' '));
+   const sub=esc((e.target_type||'')+(e.target_id?(' #'+e.target_id):''));
+   const when=esc(String(e.created_at||'').slice(0,16).replace('T',' '));
+   return '<div class="act"><span class="ic">✔️</span><span><b style="text-transform:capitalize">'+title+'</b><span>'+sub+'</span></span><time>'+when+'</time></div>';
+  }).join('');
+ }catch(e){}
+}
+function buildChart(rows){
+ const svg=document.getElementById('chart');
+ if(!rows.length){ chartNote.textContent='No published results yet — chart will appear after results are published.'; svg.innerHTML=''; return; }
+ const pts=rows.slice().sort((a,b)=>(a.rank||99)-(b.rank||99)).map(r=>parseFloat(r.percentage)||0);
+ const W=520,H=220,pl=34,pr=10,pt=14,pb=24,iw=W-pl-pr,ih=H-pt-pb;
+ let g='';
+ for(let i=0;i<=4;i++){ const y=pt+ih*i/4; g+='<line x1="'+pl+'" y1="'+y+'" x2="'+(W-pr)+'" y2="'+y+'" stroke="#1c3563" stroke-width="1"/><text x="4" y="'+(y+4)+'" fill="#8fa8d8" font-size="10">'+(100-25*i)+'</text>'; }
+ const step=pts.length>1?iw/(pts.length-1):0;
+ const xy=pts.map((v,i)=>[pl+step*i, pt+ih-(v/100)*ih]);
+ const line=xy.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+ const area=line+' '+(pl+iw)+','+(pt+ih)+' '+pl+','+(pt+ih);
+ svg.innerHTML=g+'<polygon points="'+area+'" fill="rgba(47,123,255,.15)"/><polyline points="'+line+'" fill="none" stroke="#2f9bff" stroke-width="2.5"/>'+
+  xy.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="#0b1c40" stroke="#2dd4bf" stroke-width="2"><title>'+esc(rows[i].student_name)+': '+pts[i]+'%</title></circle>').join('')+
+  xy.map((p,i)=>'<text x="'+p[0]+'" y="'+(H-6)+'" fill="#8fa8d8" font-size="9.5" text-anchor="middle">'+esc((rows[i].student_name||'').split(' ')[0])+'</text>').join('');
+ chartNote.textContent=pts.length+' students — latest published exam percentages (real results API data).';
+}
+async function loadResults(){
+ try{
+  const r=await fetch('/api/v1/results/'); if(!r.ok) return; const d=await r.json();
+  const rows=(d.results||[]);
+  if(rows.length){ resTitle.textContent='— '+rows[0].exam_name; perfSub.textContent=rows[0].exam_name+' — published results'; }
+  let html='<tr><th>Rank</th><th>Student</th><th>Total</th><th>Percentage</th><th>Grade</th><th>GPA</th><th>Status</th></tr>';
+  for(const p of rows.slice(0,10)){ html+='<tr><td>'+(p.rank||'—')+'</td><td>'+esc(p.student_name)+'</td><td>'+p.total_obtained+' / '+p.total_max+'</td><td><b style="color:#fff">'+p.percentage+'%</b></td><td>'+esc(p.overall_grade)+'</td><td>'+p.gpa+'</td><td>'+esc(p.status)+'</td></tr>'; }
+  resTable.innerHTML=html; resNote.textContent=rows.length+' published/computed results loaded from the real results API.';
+  const top=rows.slice().sort((a,b)=>(a.rank||99)-(b.rank||99)).slice(0,5);
+  performers.innerHTML=top.length?top.map(p=>{
+   const ini=(p.student_name||'?').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+   return '<div class="perf"><span>'+(p.rank===1?'🥇':p.rank===2?'🥈':p.rank===3?'🥉':'🏅')+'</span><span class="avatar">'+esc(ini)+'</span><b>'+esc(p.student_name)+'</b><span class="bar"><i style="width:'+(parseFloat(p.percentage)||0)+'%"></i></span><span class="pct">'+p.percentage+'%</span></div>';
+  }).join(''):'<p class="note">No published results yet.</p>';
+  buildChart(rows);
+ }catch(e){}
+}
+async function askAI(q){
+ const question=(q||aiInput.value||'').trim(); if(!question) return;
+ aiAnswer.textContent='Soch raha hai…';
+ try{
+  const r=await fetch('/api/v1/ai/ask/',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},body:JSON.stringify({question})});
+  const d=await r.json();
+  aiAnswer.innerHTML='<b style="color:#fff">'+esc(question)+'</b><br>'+esc(d.answer||d.detail||'No answer.')+(d.sources?'<br><span>Sources: '+esc((d.sources||[]).join(', '))+'</span>':'');
+ }catch(e){ aiAnswer.textContent='AI assistant se jawab nahi aya.'; }
+}
+async function loadAI(){
+ try{
+  const r=await fetch('/api/v1/ai/insights/'); if(!r.ok) return; const d=await r.json();
+  aiTitle.textContent='— '+d.tenant+' • role: '+d.role;
+  aiInsights.innerHTML=d.insights.length?d.insights.map(i=>'<p style="margin:6px 0"><b style="color:#fff">'+esc(i.title)+'</b> — '+esc(i.message)+' <span>['+esc(i.severity)+' • '+esc(i.source)+']</span></p>').join(''):'<p>No current insights. Attendance, overdue fees, overdue library loans and low stock are checked live.</p>';
+  aiQuestions.innerHTML=(d.supported_questions||[]).map(q=>'<span class="chip" onclick="askAI(this.textContent)">'+esc(q)+'</span>').join('');
+ }catch(e){}
+}
+async function loadOperations(){
+ try{
+  const r=await fetch('/api/v1/operations/stats/'); if(!r.ok) return; const d=await r.json();
+  opsVehicles.textContent=d.vehicles+' / '+d.routes; opsTransport.textContent=d.transport_allocations;
+  opsLibrary.textContent=d.library_items; opsLoans.textContent=d.active_loans; opsOverdue.textContent=d.overdue_loans;
+  opsInventory.textContent=d.inventory_items; opsLowStock.textContent=d.low_stock_items;
+  opsHostel.textContent=d.hostel_occupied+' / '+d.hostel_capacity; opsCerts.textContent=d.certificates_issued;
+  opsTitle.textContent='— '+d.tenant;
+  const lr=await fetch('/api/v1/loans/'); const ld=await lr.json();
+  const active=(ld.results||[]).filter(l=>l.status!=='returned').slice(0,6);
+  let h='<tr><th>Book</th><th>Borrower</th><th>Due</th><th>Status</th></tr>';
+  for(const l of active){ h+='<tr><td>'+esc(l.item_title)+'</td><td>'+esc(l.borrower_name)+'</td><td>'+esc(l.due_date)+'</td><td><b style="color:#fff">'+esc(l.status)+'</b></td></tr>'; }
+  opsLoanTable.innerHTML=h;
+  const cr=await fetch('/api/v1/certificates/'); const cd=await cr.json();
+  let h2='<tr><th>Serial</th><th>Student</th><th>Certificate</th><th>Status</th><th>Verify Code</th></tr>';
+  for(const c of ((cd.results||[]).slice(0,6))){ h2+='<tr><td>'+esc(c.serial_number)+'</td><td>'+esc(c.student_name)+'</td><td>'+esc(c.template_name)+'</td><td>'+esc(c.status)+'</td><td>'+esc(c.verification_code)+'</td></tr>'; }
+  opsCertTable.innerHTML=h2;
+ }catch(e){}
+}
+async function loadIntegrations(){
+ try{
+  const urls=['/api/v1/integrations/configs/','/api/v1/integrations/messages/','/api/v1/events/','/api/v1/qr-attendance-sessions/'];
+  const data=[];
+  for(const u of urls){ const r=await fetch(u); if(!r.ok) return; data.push(await r.json()); }
+  intConfigs.textContent=data[0].count; intMessages.textContent=data[1].count; intEvents.textContent=data[2].count; intQR.textContent=data[3].count;
+  intTitle.textContent='— local stubs only, nothing sent';
+  let h='<tr><th>Channel</th><th>Recipient</th><th>Template</th><th>Status</th></tr>';
+  for(const msg of ((data[1].results||[]).slice(0,6))){ h+='<tr><td>'+esc(msg.channel)+'</td><td>'+esc(msg.recipient)+'</td><td>'+esc(msg.template)+'</td><td><b style="color:#fff">'+esc(msg.status)+'</b></td></tr>'; }
+  intMsgTable.innerHTML=h;
+ }catch(e){}
+}
+async function loadLMS(){
+ try{
+  const cr=await fetch('/api/v1/course-spaces/'); if(!cr.ok) return; const cd=await cr.json();
+  const courses=cd.results||[];
+  lmsTitle.textContent='— '+courses.length+' course space(s)';
+  lmsCourses.innerHTML=courses.map(c=>'<b style="color:#fff">'+esc(c.title)+'</b> — '+c.modules_count+' modules • '+c.lessons_count+' lessons • '+c.assignments_count+' assignments').join('<br>');
+  const ar=await fetch('/api/v1/assignments/'); const ad=await ar.json();
+  let html='<tr><th>Assignment</th><th>Due</th><th>Max</th><th>Submissions</th><th>Graded</th></tr>';
+  for(const a of (ad.results||[])){ html+='<tr><td>'+esc(a.title)+'</td><td>'+esc(String(a.due_date).slice(0,10))+'</td><td>'+a.max_marks+'</td><td>'+a.submission_count+'</td><td>'+a.graded_count+'</td></tr>'; }
+  lmsAssignTable.innerHTML=html;
+  const sr=await fetch('/api/v1/submissions/'); const sd=await sr.json();
+  const graded=(sd.results||[]).filter(s=>s.status==='graded').slice(0,6);
+  let h2='<tr><th>Student</th><th>Assignment</th><th>Marks</th><th>Late</th><th>Feedback</th></tr>';
+  for(const s of graded){ h2+='<tr><td>'+esc(s.student_name)+'</td><td>'+esc(s.assignment_title)+'</td><td><b style="color:#fff">'+s.marks_obtained+' / '+s.max_marks+'</b></td><td>'+(s.is_late?'Yes':'No')+'</td><td>'+esc(s.feedback||'')+'</td></tr>'; }
+  lmsSubTable.innerHTML=h2;
+  const qr=await fetch('/api/v1/quiz-attempts/'); const qd=await qr.json();
+  let h3='<tr><th>Student</th><th>Quiz</th><th>Score</th><th>Percentage</th></tr>';
+  for(const a of ((qd.results||[]).slice(0,6))){ h3+='<tr><td>'+esc(a.student_name)+'</td><td>'+esc(a.quiz_title)+'</td><td>'+a.score+' / '+a.total+'</td><td><b style="color:#fff">'+a.percentage+'%</b></td></tr>'; }
+  lmsQuizTable.innerHTML=h3;
+ }catch(e){}
+}
+async function loadTimetable(){
+ try{
+  const sr=await fetch('/api/v1/sections/'); if(!sr.ok) return; const sd=await sr.json(); const sec=(sd.results||[])[0]; if(!sec) return;
+  const r=await fetch('/api/v1/timetable/by-section/'+sec.id+'/'); if(!r.ok) return; const d=await r.json();
+  ttTitle.textContent='— '+d.grade+' '+d.section;
+  const times=[...new Set(d.slots.map(s=>s.start_time))].sort();
+  let html='<tr><th>Time</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th></tr>';
+  for(const t of times){ html+='<tr><td>'+t.slice(0,5)+'</td>';
+   for(let day=0;day<5;day++){ const s=(d.grid[String(day)]||[]).find(x=>x.start_time===t);
+    html+='<td>'+(s?('<b>'+esc(s.subject_name)+'</b><br>'+esc(s.teacher_name)+' • Room '+esc(s.room_code)):'—')+'</td>'; }
+   html+='</tr>'; }
+  ttGrid.innerHTML=html; ttNote.textContent=d.slots.length+' slots loaded from the real timetable API.';
+ }catch(e){}
+}
+async function loadPayroll(){
+ try{
+  const r=await fetch('/api/v1/payslips/'); if(!r.ok) return; const d=await r.json();
+  let html='<tr><th>Staff</th><th>Basic</th><th>Allowances</th><th>Deductions</th><th>Net Pay</th></tr>';
+  for(const p of (d.results||[])){ html+='<tr><td>'+esc(p.staff_name)+'</td><td>'+fmt(p.basic_salary)+'</td><td>'+fmt(p.allowances_total)+'</td><td>'+fmt(p.deductions_total)+'</td><td><b style="color:#fff">'+fmt(p.net_pay)+'</b></td></tr>'; }
+  payTable.innerHTML=html;
+ }catch(e){}
+}
+document.getElementById('searchBox').addEventListener('keydown',e=>{
+ if(e.key!=='Enter') return;
+ const q=e.target.value.toLowerCase();
+ const map={'student':'#sec-students','admission':'#sec-students','timetable':'#sec-timetable','result':'#sec-results','exam':'#sec-results','lms':'#sec-lms','assignment':'#sec-lms','transport':'#sec-operations','library':'#sec-operations','hostel':'#sec-operations','certificate':'#sec-operations','payroll':'#sec-payroll','ai':'#sec-ai','integration':'#sec-integrations','fee':'#sec-fees','module':'#sec-modules','api':'#sec-modules'};
+ for(const k in map){ if(q.includes(k)){ document.querySelector(map[k]).scrollIntoView({behavior:'smooth'}); return; } }
+});
+document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); document.getElementById('searchBox').focus(); } });
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('/service-worker.js').catch(()=>{}); }
+load();
+</script></body></html>

@@ -1,0 +1,881 @@
+from django.test import TestCase
+from django.contrib.auth.models import User
+from django.utils import timezone
+from decimal import Decimal
+from rest_framework.test import APIClient
+from . import models as m
+class Base(TestCase):
+    def setUp(self):
+        self.plan=m.Plan.objects.create(name="TestPlan",max_students=2,max_staff=10)
+        self.t1=m.Tenant.objects.create(name="School One",slug="one",plan=self.plan,subscription_status="active")
+        self.t2=m.Tenant.objects.create(name="School Two",slug="two",plan=self.plan,subscription_status="active")
+        self.owner=User.objects.create_user("owner1",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
+        self.owner2=User.objects.create_user("owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.student_user=User.objects.create_user("stud1",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
+        self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
+        self.s1=m.Student.objects.create(tenant=self.t1,admission_no="A-001",full_name="One Student",grade=self.g1)
+        self.s2=m.Student.objects.create(tenant=self.t2,admission_no="B-001",full_name="Two Student",grade=self.g2)
+        self.c=APIClient()
+    def test_cross_tenant_isolation_list_and_detail(self):
+        self.c.force_authenticate(self.owner)
+        r=self.c.get("/api/v1/students/"); names=[x["full_name"] for x in r.data["results"]]
+        assert "One Student" in names and "Two Student" not in names
+        r2=self.c.get(f"/api/v1/students/{self.s2.pk}/"); assert r2.status_code==404, r2.status_code
+    def test_rbac_student_cannot_create_student(self):
+        self.c.force_authenticate(self.student_user)
+        r=self.c.post("/api/v1/students/",{"admission_no":"X-1","full_name":"Hacker"},format="json"); assert r.status_code==403, r.status_code
+    def test_admission_conversion_no_duplicate(self):
+        app=m.AdmissionApplication.objects.create(tenant=self.t1,applicant_name="New Kid",grade=self.g1,source="online")
+        self.c.force_authenticate(self.owner)
+        r=self.c.post(f"/api/v1/admissions/{app.pk}/convert/",{"admission_no":"ADM-100"},format="json"); assert r.status_code==200, r.data
+        r2=self.c.post(f"/api/v1/admissions/{app.pk}/convert/",{"admission_no":"ADM-100"},format="json")
+        assert m.Student.objects.filter(tenant=self.t1,admission_no="ADM-100").count()==1
+    def test_fee_invoice_payment_balance(self):
+        inv=m.Invoice.objects.create(tenant=self.t1,student=self.s1,issue_date=timezone.localdate(),due_date=timezone.localdate())
+        m.InvoiceLine.objects.create(tenant=self.t1,invoice=inv,description="Tuition",amount=Decimal("17000"))
+        assert inv.total==Decimal("17000") and inv.balance==Decimal("17000")
+        pay=m.Payment.objects.create(tenant=self.t1,invoice=inv,amount=Decimal("10000"),method="cash")
+        inv.refresh_from_db(); assert inv.balance==Decimal("7000") and inv.status=="partial"
+        assert hasattr(pay,"receipt") and pay.receipt.receipt_no.startswith("REC-")
+        m.Payment.objects.create(tenant=self.t1,invoice=inv,amount=Decimal("7000"),method="bank")
+        assert inv.balance==Decimal("0") and inv.status=="paid"
+    def test_attendance_create_and_correction_requires_reason(self):
+        sec=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="A")
+        sess=m.AttendanceSession.objects.create(tenant=self.t1,grade=self.g1,section=sec,date=timezone.localdate())
+        rec=m.AttendanceRecord.objects.create(tenant=self.t1,session=sess,student=self.s1,status="absent")
+        self.c.force_authenticate(self.owner)
+        r=self.c.patch(f"/api/v1/attendance-records/{rec.pk}/",{"status":"present"},format="json"); assert r.status_code==400, r.data
+        r2=self.c.patch(f"/api/v1/attendance-records/{rec.pk}/",{"status":"present","correction_reason":"Student arrived, register corrected"},format="json"); assert r2.status_code==200, r2.data
+    def test_plan_limit_enforced(self):
+        # plan max_students=2, t1 already has 1 active; second ok, third must fail at model level
+        m.Student.objects.create(tenant=self.t1,admission_no="A-002",full_name="Second",grade=self.g1)
+        with self.assertRaises(Exception):
+            m.Student.objects.create(tenant=self.t1,admission_no="A-003",full_name="Third",grade=self.g1)
+    def test_stats_and_dashboard(self):
+        self.c.force_authenticate(self.owner)
+        r=self.c.get("/api/v1/stats/"); assert r.status_code==200 and r.data["students"]>=1
+        self.client.force_login(self.owner)  # dashboard is login-protected (fix round, 10 Dec 2026)
+        r2=self.client.get("/"); assert r2.status_code==200 and b"EduCore AI" in r2.content
+
+class ExamsResultsTests(TestCase):
+    def setUp(self):
+        self.plan=m.Plan.objects.create(name="EXPlan",max_students=100,max_staff=50)
+        self.t1=m.Tenant.objects.create(name="Exam One",slug="ex-one",plan=self.plan,subscription_status="active")
+        self.t2=m.Tenant.objects.create(name="Exam Two",slug="ex-two",plan=self.plan,subscription_status="active")
+        self.owner=User.objects.create_user("ex_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
+        self.principal=User.objects.create_user("ex_principal",password="Strong@12345"); m.Membership.objects.create(user=self.principal,tenant=self.t1,role="principal")
+        self.teacher_user=User.objects.create_user("ex_teacher",password="Strong@12345"); m.Membership.objects.create(user=self.teacher_user,tenant=self.t1,role="teacher")
+        self.student_user=User.objects.create_user("ex_student",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
+        self.accountant=User.objects.create_user("ex_acc",password="Strong@12345"); m.Membership.objects.create(user=self.accountant,tenant=self.t1,role="accountant")
+        self.owner2=User.objects.create_user("ex_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
+        self.sec=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="A")
+        self.stu=m.Student.objects.create(tenant=self.t1,admission_no="E-001",full_name="Test Student",grade=self.g1,section=self.sec)
+        self.stu2=m.Student.objects.create(tenant=self.t1,admission_no="E-002",full_name="Failing Student",grade=self.g1,section=self.sec)
+        self.scale=m.GradeScale.objects.create(tenant=self.t1,name="Standard",is_default=True)
+        for grade,lo,hi,gpa in [("A+",90,100,"4.00"),("A",80,90,"3.70"),("B",70,80,"3.00"),("C",60,70,"2.50"),("D",50,60,"2.00"),("F",0,50,"0.00")]:
+            m.GradeBand.objects.create(tenant=self.t1,scale=self.scale,grade=grade,min_percent=Decimal(lo),max_percent=Decimal(hi),gpa=Decimal(gpa))
+        self.exam=m.Exam.objects.create(tenant=self.t1,name="Mid-Term 2026",exam_type="midterm")
+        self.es={}
+        for code in ["MATH","ENG","SCI"]:
+            sub=m.Subject.objects.create(tenant=self.t1,name=code,code=code)
+            self.es[code]=m.ExamSubject.objects.create(tenant=self.t1,exam=self.exam,subject=sub,section=self.sec,max_marks=Decimal("100"),pass_marks=Decimal("40"))
+        self.c=APIClient()
+    def _mark(self,code,student,val):
+        return m.Mark.objects.create(tenant=self.t1,exam_subject=self.es[code],student=student,marks_obtained=Decimal(val))
+    def _seed_marks(self):
+        for code,val in [("MATH",85),("ENG",78),("SCI",92)]: self._mark(code,self.stu,val)
+        for code,val in [("MATH",35),("ENG",55),("SCI",48)]: self._mark(code,self.stu2,val)
+    def test_marks_over_max_and_negative_rejected(self):
+        self.c.force_authenticate(self.teacher_user)
+        r=self.c.post("/api/v1/marks/",{"exam_subject":self.es["MATH"].pk,"student":self.stu.pk,"marks_obtained":"110"},format="json")
+        assert r.status_code==400, r.data
+        r2=self.c.post("/api/v1/marks/",{"exam_subject":self.es["MATH"].pk,"student":self.stu.pk,"marks_obtained":"-5"},format="json")
+        assert r2.status_code==400, r2.data
+        assert m.Mark.objects.filter(tenant=self.t1).count()==0
+    def test_marks_rbac_student_and_accountant_forbidden(self):
+        for u in (self.student_user,self.accountant):
+            self.c.force_authenticate(u)
+            r=self.c.post("/api/v1/marks/",{"exam_subject":self.es["MATH"].pk,"student":self.stu.pk,"marks_obtained":"50"},format="json")
+            assert r.status_code==403, (u.username,r.status_code)
+        self.c.force_authenticate(self.teacher_user)
+        r3=self.c.post("/api/v1/marks/",{"exam_subject":self.es["MATH"].pk,"student":self.stu.pk,"marks_obtained":"50"},format="json")
+        assert r3.status_code==201, r3.data
+    def test_result_calculation_correct(self):
+        self._seed_marks()
+        self.c.force_authenticate(self.owner)
+        r=self.c.post(f"/api/v1/exams/{self.exam.pk}/compute-results/")
+        assert r.status_code==200 and r.data["results_computed"]==2, r.data
+        res=m.StudentResult.objects.get(tenant=self.t1,exam=self.exam,student=self.stu)
+        assert res.total_obtained==Decimal("255") and res.total_max==Decimal("300")
+        assert res.percentage==Decimal("85.00") and res.overall_grade=="A" and res.gpa==Decimal("3.70"), (res.percentage,res.overall_grade,res.gpa)
+        assert res.passed is True and res.rank==1 and res.status=="draft"
+        res2=m.StudentResult.objects.get(tenant=self.t1,exam=self.exam,student=self.stu2)
+        assert res2.percentage==Decimal("46.00") and res2.overall_grade=="F" and res2.passed is False
+        math_detail=[d for d in res2.subjects_detail if d["code"]=="MATH"][0]
+        assert math_detail["passed"] is False and math_detail["grade"]=="F"
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="exam.compute_results").exists()
+    def test_publication_control_student_visibility(self):
+        self._seed_marks()
+        self.c.force_authenticate(self.owner); self.c.post(f"/api/v1/exams/{self.exam.pk}/compute-results/")
+        res=m.StudentResult.objects.get(tenant=self.t1,exam=self.exam,student=self.stu)
+        # Teacher cannot publish
+        self.c.force_authenticate(self.teacher_user)
+        rp=self.c.post(f"/api/v1/exams/{self.exam.pk}/publish-results/"); assert rp.status_code==403, rp.status_code
+        # Student cannot see draft result (list empty, detail 404, report card 404)
+        self.c.force_authenticate(self.student_user)
+        rl=self.c.get("/api/v1/results/"); assert rl.data["count"]==0, rl.data
+        rd=self.c.get(f"/api/v1/results/{res.pk}/"); assert rd.status_code==404, rd.status_code
+        rc=self.c.get(f"/api/v1/results/report-card/?student={self.stu.pk}&exam={self.exam.pk}"); assert rc.status_code==404, rc.status_code
+        # Publish without approve -> 400
+        self.c.force_authenticate(self.principal)
+        r0=self.c.post(f"/api/v1/exams/{self.exam.pk}/publish-results/"); assert r0.status_code==400, r0.data
+        ra=self.c.post(f"/api/v1/exams/{self.exam.pk}/approve-results/"); assert ra.status_code==200 and ra.data["results_approved"]==2, ra.data
+        rp2=self.c.post(f"/api/v1/exams/{self.exam.pk}/publish-results/"); assert rp2.status_code==200 and rp2.data["results_published"]==2, rp2.data
+        # Student can now see it
+        self.c.force_authenticate(self.student_user)
+        rd2=self.c.get(f"/api/v1/results/{res.pk}/"); assert rd2.status_code==200, rd2.status_code
+        rc2=self.c.get(f"/api/v1/results/report-card/?student={self.stu.pk}&exam={self.exam.pk}"); assert rc2.status_code==200, rc2.data
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="exam.publish_results").exists()
+    def test_report_card_endpoint_totals(self):
+        self._seed_marks()
+        self.exam.compute_results()
+        self.c.force_authenticate(self.owner)
+        r=self.c.get(f"/api/v1/results/report-card/?student={self.stu.pk}&exam={self.exam.pk}")
+        assert r.status_code==200, r.data
+        assert r.data["total_obtained"]=="255" or Decimal(r.data["total_obtained"])==Decimal("255")
+        assert Decimal(r.data["total_max"])==Decimal("300") and Decimal(r.data["percentage"])==Decimal("85.00")
+        assert r.data["overall_grade"]=="A" and Decimal(r.data["gpa"])==Decimal("3.70") and r.data["passed"] is True and r.data["rank"]==1
+        assert len(r.data["subjects"])==3
+        sci=[d for d in r.data["subjects"] if d["code"]=="SCI"][0]
+        assert Decimal(sci["marks_obtained"])==Decimal("92") and sci["grade"]=="A+"
+    def test_cross_tenant_isolation_exams_marks_results(self):
+        self._seed_marks(); self.exam.compute_results()
+        # tenant2 own exam + result
+        scale2=m.GradeScale.objects.create(tenant=self.t2,name="Standard",is_default=True)
+        exam2=m.Exam.objects.create(tenant=self.t2,name="Karachi Exam")
+        stu2=m.Student.objects.create(tenant=self.t2,admission_no="K-001",full_name="Karachi Student",grade=self.g2)
+        res2=m.StudentResult.objects.create(tenant=self.t2,exam=exam2,student=stu2,total_obtained=Decimal("10"),total_max=Decimal("100"),percentage=Decimal("10.00"),status="published")
+        mark2_count=m.Mark.objects.filter(tenant=self.t2).count()
+        self.c.force_authenticate(self.owner)
+        r=self.c.get("/api/v1/exams/"); names=[x["name"] for x in r.data["results"]]; assert "Mid-Term 2026" in names and "Karachi Exam" not in names
+        r2=self.c.get(f"/api/v1/exams/{exam2.pk}/"); assert r2.status_code==404
+        r3=self.c.get("/api/v1/results/"); ids=[x["id"] for x in r3.data["results"]]; assert res2.pk not in ids
+        r4=self.c.get(f"/api/v1/results/{res2.pk}/"); assert r4.status_code==404
+        r5=self.c.get(f"/api/v1/results/report-card/?student={stu2.pk}&exam={exam2.pk}"); assert r5.status_code==404
+        assert mark2_count==0
+
+class LmsTests(TestCase):
+    def setUp(self):
+        self.plan=m.Plan.objects.create(name="LMSPlan",max_students=100,max_staff=50)
+        self.t1=m.Tenant.objects.create(name="LMS One",slug="lms-one",plan=self.plan,subscription_status="active")
+        self.t2=m.Tenant.objects.create(name="LMS Two",slug="lms-two",plan=self.plan,subscription_status="active")
+        self.owner=User.objects.create_user("lms_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
+        self.owner2=User.objects.create_user("lms_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.teacher_user=User.objects.create_user("lms_teacher",password="Strong@12345"); m.Membership.objects.create(user=self.teacher_user,tenant=self.t1,role="teacher")
+        self.student_user=User.objects.create_user("lms_student",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
+        self.student2_user=User.objects.create_user("lms_student2",password="Strong@12345"); m.Membership.objects.create(user=self.student2_user,tenant=self.t1,role="student")
+        self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
+        self.secA=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="A"); self.secB=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="B")
+        self.stu=m.Student.objects.create(tenant=self.t1,admission_no="L-001",full_name="LMS Student",grade=self.g1,section=self.secA,user=self.student_user)
+        self.stu_other=m.Student.objects.create(tenant=self.t1,admission_no="L-002",full_name="Classmate",grade=self.g1,section=self.secA)
+        self.stu_b=m.Student.objects.create(tenant=self.t1,admission_no="L-003",full_name="Section B Student",grade=self.g1,section=self.secB,user=self.student2_user)
+        self.teacher=m.Staff.objects.create(tenant=self.t1,full_name="Ayesha Khan",role_type="teacher",user=self.teacher_user)
+        self.subj=m.Subject.objects.create(tenant=self.t1,name="Science",code="SCI")
+        self.course=m.CourseSpace.objects.create(tenant=self.t1,subject=self.subj,section=self.secA,teacher=self.teacher,title="Science — Grade 9 A",is_published=True)
+        self.course_b=m.CourseSpace.objects.create(tenant=self.t1,subject=self.subj,section=self.secB,teacher=self.teacher,title="Science — Grade 9 B",is_published=True)
+        self.module=m.LearningModule.objects.create(tenant=self.t1,course_space=self.course,title="Plants & Photosynthesis",order=1)
+        m.Lesson.objects.create(tenant=self.t1,module=self.module,title="Intro to Photosynthesis",content="Notes",order=1,resource_type="video",resource_url="https://example.org/v/1")
+        m.Lesson.objects.create(tenant=self.t1,module=self.module,title="Leaf Structure",content="Notes",order=2)
+        now=timezone.now()
+        self.a_future=m.Assignment.objects.create(tenant=self.t1,course_space=self.course,title="Worksheet",instructions="Do it",due_date=now+timezone.timedelta(days=5),max_marks=Decimal("20"),created_by=self.teacher_user)
+        self.a_past=m.Assignment.objects.create(tenant=self.t1,course_space=self.course,title="Old Problems",instructions="Do it",due_date=now-timezone.timedelta(days=2),max_marks=Decimal("10"),created_by=self.teacher_user)
+        self.a_b=m.Assignment.objects.create(tenant=self.t1,course_space=self.course_b,title="B Worksheet",instructions="Do it",due_date=now+timezone.timedelta(days=5),max_marks=Decimal("20"),created_by=self.teacher_user)
+        self.quiz=m.Quiz.objects.create(tenant=self.t1,course_space=self.course,title="Science Quiz 1")
+        self.qs=[]
+        for i,(opts,correct) in enumerate([(["a","b","c","d"],1),(["a","b","c","d"],2),(["a","b","c","d"],0)],1):
+            self.qs.append(m.QuizQuestion.objects.create(tenant=self.t1,quiz=self.quiz,question_text=f"Q{i}?",options=opts,correct_option=correct,order=i))
+        self.c=APIClient()
+    def test_assignment_submission_happy_path_and_late_flag(self):
+        self.c.force_authenticate(self.student_user)
+        r=self.c.post("/api/v1/submissions/",{"assignment":self.a_future.pk,"submission_text":"My answers"},format="json")
+        assert r.status_code==201, r.data
+        assert r.data["student"]==self.stu.pk and r.data["is_late"] is False and r.data["status"]=="submitted"
+        r2=self.c.post("/api/v1/submissions/",{"assignment":self.a_past.pk,"submission_text":"Late answers"},format="json")
+        assert r2.status_code==201 and r2.data["is_late"] is True, r2.data
+        # Resubmission before grading updates the same record
+        r3=self.c.post("/api/v1/submissions/",{"assignment":self.a_future.pk,"submission_text":"Updated answers"},format="json")
+        assert r3.status_code==200 and r3.data["submission_text"]=="Updated answers", r3.data
+        assert m.Submission.objects.filter(tenant=self.t1,assignment=self.a_future,student=self.stu).count()==1
+    def test_student_cannot_submit_for_another_or_other_section(self):
+        self.c.force_authenticate(self.student_user)
+        r=self.c.post("/api/v1/submissions/",{"assignment":self.a_future.pk,"student":self.stu_other.pk,"submission_text":"Not mine"},format="json")
+        assert r.status_code==403, r.data
+        r2=self.c.post("/api/v1/submissions/",{"assignment":self.a_b.pk,"submission_text":"Wrong section"},format="json")
+        assert r2.status_code==404, r2.data
+        self.c.force_authenticate(self.student2_user)
+        r3=self.c.post("/api/v1/submissions/",{"assignment":self.a_future.pk,"submission_text":"Wrong section"},format="json")
+        assert r3.status_code==404, r3.data
+        assert m.Submission.objects.filter(tenant=self.t1).count()==0
+    def test_grading_validation_and_rbac(self):
+        sub=m.Submission.objects.create(tenant=self.t1,assignment=self.a_future,student=self.stu,submission_text="Answers")
+        self.c.force_authenticate(self.student_user)
+        r=self.c.post(f"/api/v1/submissions/{sub.pk}/grade/",{"marks_obtained":"10"},format="json")
+        assert r.status_code==403, r.data
+        self.c.force_authenticate(self.teacher_user)
+        r2=self.c.post(f"/api/v1/submissions/{sub.pk}/grade/",{"marks_obtained":"25"},format="json")
+        assert r2.status_code==400, r2.data
+        r3=self.c.post(f"/api/v1/submissions/{sub.pk}/grade/",{"marks_obtained":"15","feedback":"Good work"},format="json")
+        assert r3.status_code==200 and r3.data["status"]=="graded" and r3.data["feedback"]=="Good work", r3.data
+        assert Decimal(r3.data["marks_obtained"])==Decimal("15")
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="submission.grade").exists()
+        # Graded submissions are closed for resubmission
+        self.c.force_authenticate(self.student_user)
+        r4=self.c.post("/api/v1/submissions/",{"assignment":self.a_future.pk,"submission_text":"Again"},format="json")
+        assert r4.status_code==400, r4.data
+    def test_student_sees_own_graded_not_others(self):
+        own=m.Submission.objects.create(tenant=self.t1,assignment=self.a_future,student=self.stu,submission_text="Mine")
+        own.grade(Decimal("15"),"Good work",self.teacher_user)
+        other=m.Submission.objects.create(tenant=self.t1,assignment=self.a_future,student=self.stu_other,submission_text="Theirs")
+        other.grade(Decimal("12"),"Ok",self.teacher_user)
+        self.c.force_authenticate(self.student_user)
+        r=self.c.get("/api/v1/submissions/")
+        ids=[x["id"] for x in r.data["results"]]; assert ids==[own.pk], ids
+        r2=self.c.get(f"/api/v1/submissions/{own.pk}/"); assert r2.status_code==200 and r2.data["feedback"]=="Good work"
+        r3=self.c.get(f"/api/v1/submissions/{other.pk}/"); assert r3.status_code==404, r3.status_code
+    def test_quiz_autoscoring_and_answers_hidden(self):
+        self.c.force_authenticate(self.student_user)
+        rq=self.c.get("/api/v1/quiz-questions/")
+        assert rq.status_code==200 and rq.data["count"]==3, rq.data
+        for row in rq.data["results"]: assert "correct_option" not in row, row
+        self.c.force_authenticate(self.teacher_user)
+        rq2=self.c.get("/api/v1/quiz-questions/")
+        assert all("correct_option" in row for row in rq2.data["results"])
+        self.c.force_authenticate(self.student_user)
+        answers={str(self.qs[0].pk):1,str(self.qs[1].pk):2,str(self.qs[2].pk):1}
+        r=self.c.post("/api/v1/quiz-attempts/",{"quiz":self.quiz.pk,"answers":answers},format="json")
+        assert r.status_code==201, r.data
+        assert r.data["score"]==2 and r.data["total"]==3 and Decimal(r.data["percentage"])==Decimal("66.67"), r.data
+        perfect={str(self.qs[0].pk):1,str(self.qs[1].pk):2,str(self.qs[2].pk):0}
+        self.c.force_authenticate(self.teacher_user)
+        r2=self.c.post("/api/v1/quiz-attempts/",{"quiz":self.quiz.pk,"student":self.stu_other.pk,"answers":perfect},format="json")
+        assert r2.status_code==201 and r2.data["score"]==3 and Decimal(r2.data["percentage"])==Decimal("100.00"), r2.data
+    def test_progress_endpoint_numbers(self):
+        s1=m.Submission.objects.create(tenant=self.t1,assignment=self.a_future,student=self.stu,submission_text="A")
+        s1.grade(Decimal("15"),"Good",self.teacher_user)  # 15/20 = 75%
+        s2=m.Submission.objects.create(tenant=self.t1,assignment=self.a_past,student=self.stu,submission_text="B")
+        s2.grade(Decimal("5"),"Half",self.teacher_user)  # 5/10 = 50% -> average 62.50
+        answers={str(self.qs[0].pk):1,str(self.qs[1].pk):2,str(self.qs[2].pk):1}
+        att=m.QuizAttempt(tenant=self.t1,quiz=self.quiz,student=self.stu,answers=answers); att.compute_score(); att.save()
+        self.c.force_authenticate(self.student_user)
+        r=self.c.get("/api/v1/lms/my-progress/")
+        assert r.status_code==200, r.data
+        assert r.data["lessons_total"]==2 and r.data["assignments_total"]==2, r.data
+        assert r.data["assignments_submitted"]==2 and r.data["assignments_graded"]==2
+        assert Decimal(r.data["average_assignment_percent"])==Decimal("62.50"), r.data
+        assert len(r.data["quiz_attempts"])==1 and r.data["quiz_attempts"][0]["score"]==2 and r.data["quiz_attempts"][0]["total"]==3
+    def test_cross_tenant_isolation_lms(self):
+        g2sec=m.Section.objects.create(tenant=self.t2,grade=self.g2,name="A")
+        subj2=m.Subject.objects.create(tenant=self.t2,name="Science",code="SCI")
+        course2=m.CourseSpace.objects.create(tenant=self.t2,subject=subj2,section=g2sec,title="Karachi Science",is_published=True)
+        a2=m.Assignment.objects.create(tenant=self.t2,course_space=course2,title="Karachi HW",due_date=timezone.now()+timezone.timedelta(days=3),max_marks=Decimal("10"))
+        stu2=m.Student.objects.create(tenant=self.t2,admission_no="K-001",full_name="Karachi Student",grade=self.g2,section=g2sec)
+        sub2=m.Submission.objects.create(tenant=self.t2,assignment=a2,student=stu2,submission_text="K")
+        quiz2=m.Quiz.objects.create(tenant=self.t2,course_space=course2,title="Karachi Quiz")
+        self.c.force_authenticate(self.owner)
+        r=self.c.get("/api/v1/course-spaces/"); ids=[x["id"] for x in r.data["results"]]; assert course2.pk not in ids and self.course.pk in ids
+        assert self.c.get(f"/api/v1/course-spaces/{course2.pk}/").status_code==404
+        r2=self.c.get("/api/v1/assignments/"); assert a2.pk not in [x["id"] for x in r2.data["results"]]
+        assert self.c.get(f"/api/v1/assignments/{a2.pk}/").status_code==404
+        r3=self.c.get("/api/v1/submissions/"); assert sub2.pk not in [x["id"] for x in r3.data["results"]]
+        assert self.c.get(f"/api/v1/submissions/{sub2.pk}/").status_code==404
+        assert self.c.get(f"/api/v1/quizzes/{quiz2.pk}/").status_code==404
+
+class OperationsTests(TestCase):
+    def setUp(self):
+        self.plan=m.Plan.objects.create(name="OPSPlan",max_students=100,max_staff=50)
+        self.t1=m.Tenant.objects.create(name="Ops One",slug="ops-one",plan=self.plan,subscription_status="active")
+        self.t2=m.Tenant.objects.create(name="Ops Two",slug="ops-two",plan=self.plan,subscription_status="active")
+        self.owner=User.objects.create_user("ops_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
+        self.owner2=User.objects.create_user("ops_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.teacher_user=User.objects.create_user("ops_teacher",password="Strong@12345"); m.Membership.objects.create(user=self.teacher_user,tenant=self.t1,role="teacher")
+        self.student_user=User.objects.create_user("ops_student",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
+        self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
+        self.sec=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="A")
+        self.stu=m.Student.objects.create(tenant=self.t1,admission_no="O-001",full_name="Ops Student",grade=self.g1,section=self.sec,user=self.student_user)
+        self.stu2=m.Student.objects.create(tenant=self.t1,admission_no="O-002",full_name="Second Student",grade=self.g1,section=self.sec)
+        self.staff=m.Staff.objects.create(tenant=self.t1,full_name="Ops Teacher",role_type="teacher",user=self.teacher_user)
+        self.c=APIClient()
+    def test_transport_capacity_validation(self):
+        v=m.Vehicle.objects.create(tenant=self.t1,registration="T-1",vehicle_type="van",capacity=1)
+        route=m.TransportRoute.objects.create(tenant=self.t1,name="Route 1")
+        m.RouteStop.objects.create(tenant=self.t1,route=route,name="Stop A",order=1)
+        self.c.force_authenticate(self.owner)
+        r=self.c.post("/api/v1/transport-allocations/",{"student":self.stu.pk,"route":route.pk,"vehicle":v.pk,"stop_name":"Stop A"},format="json")
+        assert r.status_code==201, r.data
+        r2=self.c.post("/api/v1/transport-allocations/",{"student":self.stu2.pk,"route":route.pk,"vehicle":v.pk,"stop_name":"Stop A"},format="json")
+        assert r2.status_code==400, r2.data
+        assert m.TransportAllocation.objects.filter(tenant=self.t1,vehicle=v).count()==1
+        # Student role cannot write allocations, and sees only its own
+        self.c.force_authenticate(self.student_user)
+        r3=self.c.post("/api/v1/transport-allocations/",{"student":self.stu2.pk,"route":route.pk,"vehicle":v.pk},format="json")
+        assert r3.status_code==403, r3.status_code
+        r4=self.c.get("/api/v1/transport-allocations/")
+        assert r4.data["count"]==1 and r4.data["results"][0]["student"]==self.stu.pk, r4.data
+    def test_library_issue_no_copies_and_return_fine(self):
+        item=m.LibraryItem.objects.create(tenant=self.t1,title="Only Copy",author="A",total_copies=1)
+        today=timezone.localdate()
+        self.c.force_authenticate(self.teacher_user)  # teacher may issue (librarian duty)
+        r=self.c.post("/api/v1/loans/",{"item":item.pk,"student":self.stu.pk,"issue_date":str(today-timezone.timedelta(days=12)),"due_date":str(today-timezone.timedelta(days=5))},format="json")
+        assert r.status_code==201, r.data
+        loan_id=r.data["id"]
+        assert r.data["status"]=="overdue" and r.data["is_overdue"] is True, r.data
+        # No copies left -> second issue rejected
+        r2=self.c.post("/api/v1/loans/",{"item":item.pk,"student":self.stu2.pk,"issue_date":str(today),"due_date":str(today+timezone.timedelta(days=7))},format="json")
+        assert r2.status_code==400, r2.data
+        assert m.Loan.objects.filter(tenant=self.t1,item=item).count()==1
+        # Return today: 5 days late x PKR 10/day = PKR 50.00 exact
+        r3=self.c.post(f"/api/v1/loans/{loan_id}/return/",{},format="json")
+        assert r3.status_code==200, r3.data
+        assert Decimal(r3.data["fine_amount"])==Decimal("50.00"), r3.data
+        assert r3.data["status"]=="returned" and r3.data["return_date"]==str(today), r3.data
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="library.issue").exists()
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="library.return").exists()
+        # Copies available again after return
+        assert item.copies_available==1
+    def test_inventory_over_issue_rejected_and_low_stock(self):
+        item=m.InventoryItem.objects.create(tenant=self.t1,name="Paper",category="Stationery",low_stock_threshold=5)
+        self.c.force_authenticate(self.owner)
+        r=self.c.post("/api/v1/stock-movements/",{"item":item.pk,"movement_type":"in","quantity":10,"reason":"Purchase"},format="json")
+        assert r.status_code==201, r.data
+        item.refresh_from_db(); assert item.quantity==10 and item.is_low_stock is False
+        r2=self.c.post("/api/v1/stock-movements/",{"item":item.pk,"movement_type":"out","quantity":11,"reason":"Too many"},format="json")
+        assert r2.status_code==400, r2.data
+        item.refresh_from_db(); assert item.quantity==10
+        r3=self.c.post("/api/v1/stock-movements/",{"item":item.pk,"movement_type":"out","quantity":6,"reason":"Printing"},format="json")
+        assert r3.status_code==201, r3.data
+        item.refresh_from_db(); assert item.quantity==4 and item.is_low_stock is True
+        rg=self.c.get(f"/api/v1/inventory-items/{item.pk}/")
+        assert rg.data["quantity"]==4 and rg.data["is_low_stock"] is True, rg.data
+        # Quantity cannot be edited directly on the item (movements only)
+        rp=self.c.patch(f"/api/v1/inventory-items/{item.pk}/",{"quantity":999},format="json")
+        item.refresh_from_db(); assert item.quantity==4
+    def test_hostel_room_capacity_and_one_active_per_student(self):
+        hostel=m.Hostel.objects.create(tenant=self.t1,name="Boys Hostel",gender="boys")
+        room=m.HostelRoom.objects.create(tenant=self.t1,hostel=hostel,room_number="101",capacity=1)
+        room2=m.HostelRoom.objects.create(tenant=self.t1,hostel=hostel,room_number="102",capacity=2)
+        self.c.force_authenticate(self.owner)
+        r=self.c.post("/api/v1/room-allocations/",{"room":room.pk,"student":self.stu.pk,"check_in":str(timezone.localdate())},format="json")
+        assert r.status_code==201, r.data
+        # Room full -> second student rejected
+        r2=self.c.post("/api/v1/room-allocations/",{"room":room.pk,"student":self.stu2.pk,"check_in":str(timezone.localdate())},format="json")
+        assert r2.status_code==400, r2.data
+        # Same student cannot hold a second active allocation in another room
+        r3=self.c.post("/api/v1/room-allocations/",{"room":room2.pk,"student":self.stu.pk,"check_in":str(timezone.localdate())},format="json")
+        assert r3.status_code==400, r3.data
+        assert m.RoomAllocation.objects.filter(tenant=self.t1,check_out__isnull=True).count()==1
+        rg=self.c.get(f"/api/v1/hostel-rooms/{room.pk}/")
+        assert rg.data["occupancy"]==1 and rg.data["available_beds"]==0, rg.data
+    def test_certificate_verify_revoke_and_serial_uniqueness(self):
+        tmpl=m.CertificateTemplate.objects.create(tenant=self.t1,name="Merit Certificate",cert_type="merit")
+        self.c.force_authenticate(self.owner)
+        r=self.c.post("/api/v1/certificates/",{"template":tmpl.pk,"student":self.stu.pk},format="json")
+        assert r.status_code==201, r.data
+        cert1=r.data; assert cert1["serial_number"] and cert1["verification_code"] and cert1["is_valid"] is True, cert1
+        r2=self.c.post("/api/v1/certificates/",{"template":tmpl.pk,"student":self.stu2.pk},format="json")
+        assert r2.status_code==201 and r2.data["serial_number"]!=cert1["serial_number"], r2.data
+        assert r2.data["verification_code"]!=cert1["verification_code"]
+        rv=self.c.get(f"/api/v1/certificates/verify/?code={cert1['verification_code']}")
+        assert rv.status_code==200 and rv.data["valid"] is True and rv.data["serial_number"]==cert1["serial_number"], rv.data
+        assert rv.data["student_name"]=="Ops Student" and "admission_no" not in rv.data
+        # Teacher cannot revoke
+        self.c.force_authenticate(self.teacher_user)
+        rr0=self.c.post(f"/api/v1/certificates/{cert1['id']}/revoke/",{},format="json")
+        assert rr0.status_code==403, rr0.status_code
+        # Owner revokes -> verify now reports invalid
+        self.c.force_authenticate(self.owner)
+        rr=self.c.post(f"/api/v1/certificates/{cert1['id']}/revoke/",{},format="json")
+        assert rr.status_code==200 and rr.data["status"]=="revoked", rr.data
+        rv2=self.c.get(f"/api/v1/certificates/verify/?code={cert1['verification_code']}")
+        assert rv2.status_code==200 and rv2.data["valid"] is False and rv2.data["status"]=="revoked", rv2.data
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="certificate.revoke").exists()
+        # Unknown code -> 404 + valid False
+        rv3=self.c.get("/api/v1/certificates/verify/?code=NOPE123")
+        assert rv3.status_code==404 and rv3.data["valid"] is False, rv3.data
+    def test_cross_tenant_isolation_operations(self):
+        v2=m.Vehicle.objects.create(tenant=self.t2,registration="K-9",vehicle_type="bus",capacity=40)
+        item2=m.LibraryItem.objects.create(tenant=self.t2,title="Karachi Book",total_copies=2)
+        inv2=m.InventoryItem.objects.create(tenant=self.t2,name="Karachi Item")
+        hostel2=m.Hostel.objects.create(tenant=self.t2,name="Karachi Hostel")
+        tmpl2=m.CertificateTemplate.objects.create(tenant=self.t2,name="Karachi Cert",cert_type="merit")
+        stu2=m.Student.objects.create(tenant=self.t2,admission_no="K-001",full_name="Karachi Student",grade=self.g2)
+        cert2=m.IssuedCertificate.objects.create(tenant=self.t2,template=tmpl2,student=stu2)
+        v1=m.Vehicle.objects.create(tenant=self.t1,registration="L-1",vehicle_type="bus",capacity=40)
+        self.c.force_authenticate(self.owner)
+        r=self.c.get("/api/v1/vehicles/"); ids=[x["id"] for x in r.data["results"]]; assert v1.pk in ids and v2.pk not in ids
+        assert self.c.get(f"/api/v1/vehicles/{v2.pk}/").status_code==404
+        assert self.c.get(f"/api/v1/library-items/{item2.pk}/").status_code==404
+        assert self.c.get(f"/api/v1/inventory-items/{inv2.pk}/").status_code==404
+        assert self.c.get(f"/api/v1/hostels/{hostel2.pk}/").status_code==404
+        assert self.c.get(f"/api/v1/certificates/{cert2.pk}/").status_code==404
+        r2=self.c.get("/api/v1/certificates/"); assert cert2.pk not in [x["id"] for x in r2.data["results"]]
+        # Verify is tenant-scoped: the other tenant's code is not verifiable here
+        rv=self.c.get(f"/api/v1/certificates/verify/?code={cert2.verification_code}")
+        assert rv.status_code==404 and rv.data["valid"] is False, rv.data
+        rs=self.c.get("/api/v1/operations/stats/")
+        assert rs.status_code==200 and rs.data["vehicles"]==1 and rs.data["certificates_issued"]==0, rs.data
+
+class TimetablePayrollTests(TestCase):
+    def setUp(self):
+        self.plan=m.Plan.objects.create(name="TPPlan",max_students=100,max_staff=50)
+        self.t1=m.Tenant.objects.create(name="TP One",slug="tp-one",plan=self.plan,subscription_status="active")
+        self.t2=m.Tenant.objects.create(name="TP Two",slug="tp-two",plan=self.plan,subscription_status="active")
+        self.owner=User.objects.create_user("tp_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
+        self.owner2=User.objects.create_user("tp_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.teacher_user=User.objects.create_user("tp_teacher",password="Strong@12345"); m.Membership.objects.create(user=self.teacher_user,tenant=self.t1,role="teacher")
+        self.yr=m.AcademicYear.objects.create(tenant=self.t1,name="2026-27",start_date="2026-08-01",end_date="2027-05-31",is_current=True)
+        self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
+        self.secA=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="A"); self.secB=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="B")
+        self.sub=m.Subject.objects.create(tenant=self.t1,name="Mathematics",code="MATH")
+        self.teach1=m.Staff.objects.create(tenant=self.t1,full_name="Ayesha Khan",role_type="teacher")
+        self.teach2=m.Staff.objects.create(tenant=self.t1,full_name="Imran Sheikh",role_type="teacher")
+        self.room1=m.Room.objects.create(tenant=self.t1,name="Classroom 101",code="R-101",capacity=40)
+        self.room2=m.Room.objects.create(tenant=self.t1,name="Classroom 102",code="R-102",capacity=30)
+        self.c=APIClient(); self.c.force_authenticate(self.owner)
+        self.slot=m.TimetableSlot.objects.create(tenant=self.t1,section=self.secA,subject=self.sub,teacher=self.teach1,room=self.room1,academic_year=self.yr,weekday=0,period_number=1,start_time="08:00",end_time="08:45")
+    def _post_slot(self,**over):
+        data={"section":self.secB.pk,"subject":self.sub.pk,"teacher":self.teach2.pk,"room":self.room2.pk,"weekday":0,"period_number":1,"start_time":"08:15","end_time":"09:00"}
+        data.update(over); return self.c.post("/api/v1/timetable-slots/",data,format="json")
+    def test_teacher_double_booking_rejected(self):
+        r=self._post_slot(teacher=self.teach1.pk)
+        assert r.status_code==400, r.data
+        assert "teacher" in str(r.data).lower()
+    def test_room_conflict_rejected(self):
+        r=self._post_slot(room=self.room1.pk)
+        assert r.status_code==400, r.data
+        assert "room" in str(r.data).lower()
+    def test_section_conflict_rejected(self):
+        r=self._post_slot(section=self.secA.pk)
+        assert r.status_code==400, r.data
+        assert "section" in str(r.data).lower()
+    def test_valid_slot_creation_succeeds(self):
+        r=self._post_slot(start_time="09:00",end_time="09:45",period_number=2)
+        assert r.status_code==201, r.data
+        r2=self.c.get(f"/api/v1/timetable/by-section/{self.secB.pk}/")
+        assert r2.status_code==200 and len(r2.data["slots"])==1
+    def _salary(self,basic="80000"):
+        hra=m.SalaryComponent.objects.create(tenant=self.t1,name="HRA",component_type="allowance",calc_type="percent",amount=Decimal("30"))
+        tr=m.SalaryComponent.objects.create(tenant=self.t1,name="Transport",component_type="allowance",calc_type="fixed",amount=Decimal("5000"))
+        pf=m.SalaryComponent.objects.create(tenant=self.t1,name="PF",component_type="deduction",calc_type="percent",amount=Decimal("5"))
+        tax=m.SalaryComponent.objects.create(tenant=self.t1,name="Tax",component_type="deduction",calc_type="fixed",amount=Decimal("3000"))
+        ss=m.StaffSalary.objects.create(tenant=self.t1,staff=self.teach1,basic_salary=Decimal(basic)); ss.components.set([hra,tr,pf,tax]); return ss
+    def test_payroll_calculation_correct_decimal(self):
+        self._salary()
+        period=m.PayrollPeriod.objects.create(tenant=self.t1,month=12,year=2026)
+        r=self.c.post(f"/api/v1/payroll-periods/{period.pk}/generate/")
+        assert r.status_code==200 and r.data["payslips_created"]==1, r.data
+        slip=m.Payslip.objects.get(tenant=self.t1,period=period,staff=self.teach1)
+        # basic 80000 + HRA 24000 + transport 5000 = gross 109000; deductions PF 4000 + tax 3000 = 7000; net 102000
+        assert slip.allowances_total==Decimal("29000.00") and slip.deductions_total==Decimal("7000.00")
+        assert slip.gross_pay==Decimal("109000.00") and slip.net_pay==Decimal("102000.00"), slip.net_pay
+        r2=self.c.post(f"/api/v1/payroll-periods/{period.pk}/approve/")
+        assert r2.status_code==200 and r2.data["status"]=="approved"
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="payroll.generate").exists()
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="payroll.approve").exists()
+    def test_payroll_rbac_teacher_forbidden(self):
+        period=m.PayrollPeriod.objects.create(tenant=self.t1,month=11,year=2026)
+        self.c.force_authenticate(self.teacher_user)
+        r=self.c.post(f"/api/v1/payroll-periods/{period.pk}/generate/"); assert r.status_code==403, r.status_code
+        r2=self.c.post(f"/api/v1/payroll-periods/{period.pk}/approve/"); assert r2.status_code==403, r2.status_code
+        r3=self.c.post("/api/v1/payroll-periods/",{"month":1,"year":2027},format="json"); assert r3.status_code==403, r3.status_code
+    def test_cross_tenant_isolation_timetable_and_payslip(self):
+        # tenant2 slot + payslip
+        sec2=m.Section.objects.create(tenant=self.t2,grade=self.g2,name="A")
+        sub2=m.Subject.objects.create(tenant=self.t2,name="Mathematics",code="MATH")
+        st2=m.Staff.objects.create(tenant=self.t2,full_name="Karachi Teacher",role_type="teacher")
+        rm2=m.Room.objects.create(tenant=self.t2,name="Room K",code="K-1",capacity=20)
+        slot2=m.TimetableSlot.objects.create(tenant=self.t2,section=sec2,subject=sub2,teacher=st2,room=rm2,weekday=1,period_number=1,start_time="08:00",end_time="08:45")
+        per2=m.PayrollPeriod.objects.create(tenant=self.t2,month=12,year=2026)
+        slip2=m.Payslip.objects.create(tenant=self.t2,period=per2,staff=st2,basic_salary=Decimal("50000"),allowances_total=Decimal("0"),deductions_total=Decimal("0"),gross_pay=Decimal("50000"),net_pay=Decimal("50000"))
+        r=self.c.get("/api/v1/timetable-slots/"); ids=[x["id"] for x in r.data["results"]]; assert slot2.pk not in ids and self.slot.pk in ids
+        r2=self.c.get(f"/api/v1/timetable-slots/{slot2.pk}/"); assert r2.status_code==404
+        r3=self.c.get("/api/v1/payslips/"); ids3=[x["id"] for x in r3.data["results"]]; assert slip2.pk not in ids3
+        r4=self.c.get(f"/api/v1/payslips/{slip2.pk}/"); assert r4.status_code==404
+        r5=self.c.get(f"/api/v1/timetable/by-section/{sec2.pk}/"); assert r5.status_code==404
+
+class AIPlatformTests(TestCase):
+    def setUp(self):
+        self.plan=m.Plan.objects.create(name="AIPlan",max_students=100,max_staff=50)
+        self.t1=m.Tenant.objects.create(name="AI One",slug="ai-one",plan=self.plan,subscription_status="active")
+        self.t2=m.Tenant.objects.create(name="AI Two",slug="ai-two",plan=self.plan,subscription_status="active")
+        self.owner=User.objects.create_user("ai_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
+        self.owner2=User.objects.create_user("ai_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.accountant=User.objects.create_user("ai_acc",password="Strong@12345"); m.Membership.objects.create(user=self.accountant,tenant=self.t1,role="accountant")
+        self.student_user=User.objects.create_user("ai_student",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
+        self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
+        self.sec=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="A")
+        self.own=m.Student.objects.create(tenant=self.t1,admission_no="AI-001",full_name="Risk Student",grade=self.g1,section=self.sec,user=self.student_user)
+        self.other=m.Student.objects.create(tenant=self.t1,admission_no="AI-002",full_name="Safe Student",grade=self.g1,section=self.sec)
+        self.stu2=m.Student.objects.create(tenant=self.t2,admission_no="AI-201",full_name="Other Tenant Student",grade=self.g2)
+        today=timezone.localdate()
+        for i in range(4):
+            sess=m.AttendanceSession.objects.create(tenant=self.t1,grade=self.g1,section=self.sec,date=today-timezone.timedelta(days=i+1))
+            m.AttendanceRecord.objects.create(tenant=self.t1,session=sess,student=self.own,status="present" if i<2 else "absent")
+            m.AttendanceRecord.objects.create(tenant=self.t1,session=sess,student=self.other,status="present")
+        sess2=m.AttendanceSession.objects.create(tenant=self.t2,grade=self.g2,date=today)
+        m.AttendanceRecord.objects.create(tenant=self.t2,session=sess2,student=self.stu2,status="present")
+        inv=m.Invoice.objects.create(tenant=self.t1,student=self.own,issue_date=today-timezone.timedelta(days=10),due_date=today-timezone.timedelta(days=1))
+        m.InvoiceLine.objects.create(tenant=self.t1,invoice=inv,description="Tuition",amount=Decimal("10000"))
+        inv2=m.Invoice.objects.create(tenant=self.t1,student=self.other,issue_date=today-timezone.timedelta(days=10),due_date=today-timezone.timedelta(days=1))
+        m.InvoiceLine.objects.create(tenant=self.t1,invoice=inv2,description="Tuition",amount=Decimal("5000"))
+        m.Payment.objects.create(tenant=self.t1,invoice=inv2,amount=Decimal("5000"),method="cash")
+        self.exam=m.Exam.objects.create(tenant=self.t1,name="AI Test Exam",status="published")
+        m.StudentResult.objects.create(tenant=self.t1,exam=self.exam,student=self.own,section=self.sec,total_obtained=Decimal("60"),total_max=Decimal("100"),percentage=Decimal("60.00"),overall_grade="C",gpa=Decimal("2.50"),passed=True,rank=2,status="published")
+        m.StudentResult.objects.create(tenant=self.t1,exam=self.exam,student=self.other,section=self.sec,total_obtained=Decimal("95"),total_max=Decimal("100"),percentage=Decimal("95.00"),overall_grade="A+",gpa=Decimal("4.00"),passed=True,rank=1,status="published")
+        item=m.LibraryItem.objects.create(tenant=self.t1,title="AI Book",total_copies=2)
+        m.Loan.objects.create(tenant=self.t1,item=item,student=self.own,issue_date=today-timezone.timedelta(days=10),due_date=today-timezone.timedelta(days=1))
+        staff=m.Staff.objects.create(tenant=self.t1,full_name="AI Teacher",role_type="teacher")
+        period=m.PayrollPeriod.objects.create(tenant=self.t1,month=12,year=2026,status="approved")
+        m.Payslip.objects.create(tenant=self.t1,period=period,staff=staff,basic_salary=Decimal("80000"),gross_pay=Decimal("90000"),net_pay=Decimal("85000"))
+        self.c=APIClient()
+    def test_ai_attendance_and_fee_answers_are_tenant_scoped_and_logged(self):
+        self.c.force_authenticate(self.owner)
+        r=self.c.post("/api/v1/ai/ask/",{"question":"What is the attendance summary?"},format="json")
+        assert r.status_code==200, r.data
+        assert r.data["intent"]=="attendance_summary" and r.data["data"]["records"]==8 and r.data["data"]["attendance_percent"]=="75.00", r.data
+        assert r.data["sources"]==["AttendanceSession","AttendanceRecord"]
+        r2=self.c.post("/api/v1/ai/ask/",{"question":"What is the fee collection summary?"},format="json")
+        assert r2.data["data"]["collected"]=="5000.00" and r2.data["data"]["balance_due"]=="10000.00" and r2.data["data"]["overdue_balance"]=="10000.00", r2.data
+        assert m.AIQueryLog.objects.filter(tenant=self.t1,status="answered").count()==2
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="ai.ask").count()==2
+    def test_ai_accountant_blocked_from_results_and_top_students(self):
+        self.c.force_authenticate(self.accountant)
+        r=self.c.post("/api/v1/ai/ask/",{"question":"Show the latest results summary."},format="json")
+        assert r.status_code==403 and r.data["status"]=="denied", r.data
+        r2=self.c.post("/api/v1/ai/ask/",{"question":"Who are the top students?"},format="json")
+        assert r2.status_code==403 and r2.data["intent"]=="top_students", r2.data
+        assert m.AIQueryLog.objects.filter(tenant=self.t1,user=self.accountant,status="denied").count()==2
+        r3=self.c.post("/api/v1/ai/ask/",{"question":"What is the staff and payroll summary?"},format="json")
+        assert r3.status_code==200 and r3.data["data"]["net_pay"]=="85000.00", r3.data
+    def test_ai_student_only_own_data_and_other_student_denied(self):
+        self.c.force_authenticate(self.student_user)
+        r=self.c.post("/api/v1/ai/ask/",{"question":"What is my attendance summary?"},format="json")
+        assert r.status_code==200 and r.data["data"]["records"]==4 and r.data["data"]["attendance_percent"]=="50.00", r.data
+        r2=self.c.post("/api/v1/ai/ask/",{"question":"What are my fees and dues?"},format="json")
+        assert r2.status_code==200 and r2.data["data"]["invoice_count"]==1 and r2.data["data"]["balance_due"]=="10000.00", r2.data
+        r3=self.c.post("/api/v1/ai/ask/",{"question":"Show marks for Safe Student"},format="json")
+        assert r3.status_code==403 and r3.data["status"]=="denied", r3.data
+        r4=self.c.post("/api/v1/ai/ask/",{"question":"Who are the top students?"},format="json")
+        assert r4.status_code==403, r4.data
+    def test_ai_unsupported_question_is_honest_and_logged(self):
+        self.c.force_authenticate(self.owner)
+        r=self.c.post("/api/v1/ai/ask/",{"question":"Write a poem about the moon"},format="json")
+        assert r.status_code==200 and r.data["status"]=="unsupported" and r.data["intent"]=="unsupported", r.data
+        assert "What is the attendance summary?" in r.data["supported_questions"]
+        assert m.AIQueryLog.objects.filter(tenant=self.t1,status="unsupported",intent="unsupported").exists()
+    def test_ai_insights_and_at_risk_exact(self):
+        self.c.force_authenticate(self.owner)
+        r=self.c.get("/api/v1/ai/at-risk/")
+        assert r.status_code==200 and r.data["count"]==1, r.data
+        row=r.data["students"][0]
+        assert row["student_id"]==self.own.pk and row["attendance_percent"]=="50.00" and row["overdue_balance"]=="10000.00", row
+        assert len(row["reasons"])==2
+        r2=self.c.get("/api/v1/ai/insights/")
+        codes={x["code"] for x in r2.data["insights"]}
+        assert {"low_attendance","fees_overdue","library_overdue"}.issubset(codes), r2.data
+    def test_ai_cross_tenant_ask_uses_other_tenant_only(self):
+        self.c.force_authenticate(self.owner2)
+        r=self.c.post("/api/v1/ai/ask/",{"question":"What is the attendance summary?"},format="json")
+        assert r.status_code==200 and r.data["data"]["records"]==1 and r.data["data"]["attendance_percent"]=="100.00", r.data
+        assert m.AIQueryLog.objects.filter(tenant=self.t2).count()==1
+        assert m.AIQueryLog.objects.filter(tenant=self.t1).count()==0
+
+class IntegrationsMobileTests(TestCase):
+    def setUp(self):
+        self.plan=m.Plan.objects.create(name="INTPlan",max_students=100,max_staff=50)
+        self.t1=m.Tenant.objects.create(name="Integration One",slug="int-one",plan=self.plan,subscription_status="active")
+        self.t2=m.Tenant.objects.create(name="Integration Two",slug="int-two",plan=self.plan,subscription_status="active")
+        self.owner=User.objects.create_user("int_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
+        self.owner2=User.objects.create_user("int_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.teacher_user=User.objects.create_user("int_teacher",password="Strong@12345"); m.Membership.objects.create(user=self.teacher_user,tenant=self.t1,role="teacher")
+        self.student_user=User.objects.create_user("int_student",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
+        self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
+        self.secA=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="A"); self.secB=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="B")
+        self.stu=m.Student.objects.create(tenant=self.t1,admission_no="I-001",full_name="Integration Student",grade=self.g1,section=self.secA,user=self.student_user)
+        self.stu_b=m.Student.objects.create(tenant=self.t1,admission_no="I-002",full_name="Section B Student",grade=self.g1,section=self.secB)
+        self.stu2=m.Student.objects.create(tenant=self.t2,admission_no="I-201",full_name="Other Tenant Student",grade=self.g2)
+        guardian=m.Guardian.objects.create(tenant=self.t1,full_name="Integration Guardian",phone="0300-1111111",email="guardian@example.com")
+        m.GuardianStudentLink.objects.create(tenant=self.t1,guardian=guardian,student=self.stu,relation="Father")
+        today=timezone.localdate()
+        inv=m.Invoice.objects.create(tenant=self.t1,student=self.stu,issue_date=today,due_date=today)
+        m.InvoiceLine.objects.create(tenant=self.t1,invoice=inv,description="Tuition",amount=Decimal("17000"))
+        exam=m.Exam.objects.create(tenant=self.t1,name="Integration Exam",status="published")
+        m.StudentResult.objects.create(tenant=self.t1,exam=exam,student=self.stu,section=self.secA,total_obtained=Decimal("90"),total_max=Decimal("100"),percentage=Decimal("90.00"),overall_grade="A+",gpa=Decimal("4.00"),passed=True,status="published")
+        self.c=APIClient()
+    def test_integration_config_secrets_are_masked_in_api(self):
+        self.c.force_authenticate(self.owner)
+        payload={"channel":"sms","provider_name":"Example SMS","is_enabled":True,"config":{"api_key":"real-secret-value","sender":"EDUCORE","nested":{"password":"hidden-password","host":"sms.example.local"}}}
+        r=self.c.post("/api/v1/integrations/configs/",payload,format="json")
+        assert r.status_code==201, r.data
+        assert r.data["config"]["api_key"]=="***" and r.data["config"]["nested"]["password"]=="***", r.data
+        assert r.data["config"]["sender"]=="EDUCORE" and r.data["config"]["nested"]["host"]=="sms.example.local"
+        obj=m.IntegrationConfig.objects.get(tenant=self.t1,channel="sms")
+        assert obj.config["api_key"]=="real-secret-value" and obj.config["nested"]["password"]=="hidden-password"
+        r2=self.c.get("/api/v1/integrations/configs/")
+        assert "real-secret-value" not in str(r2.data) and "hidden-password" not in str(r2.data)
+    def test_templated_message_is_queued_and_dispatch_is_honestly_not_sent(self):
+        self.c.force_authenticate(self.owner)
+        r=self.c.post("/api/v1/integrations/send/",{"channel":"whatsapp","template":"fee_reminder","student":self.stu.pk},format="json")
+        assert r.status_code==201, r.data
+        assert r.data["recipient"]=="0300-1111111" and r.data["status"]=="queued" and r.data["delivery_state"]=="queued_not_sent", r.data
+        assert "Balance due: PKR 17000.00" in r.data["body"], r.data
+        msg_id=r.data["id"]
+        r2=self.c.post(f"/api/v1/integrations/messages/{msg_id}/dispatch/",{},format="json")
+        assert r2.status_code==200 and r2.data["status"]=="stubbed_not_sent" and r2.data["delivery_state"]=="not_sent", r2.data
+        assert "nothing was sent" in r2.data["note"].lower()
+        msg=m.OutboundMessage.objects.get(pk=msg_id); assert msg.status=="stubbed_not_sent" and msg.dispatched_at is not None
+        r3=self.c.post(f"/api/v1/integrations/messages/{msg_id}/dispatch/",{},format="json")
+        assert r3.status_code==400, r3.data
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="integration.queue").exists()
+        assert m.AuditEvent.objects.filter(tenant=self.t1,action="integration.dispatch_stub").exists()
+    def test_qr_checkin_valid_invalid_duplicate_and_section(self):
+        today=timezone.localdate()
+        qr=m.QRAttendanceSession.objects.create(tenant=self.t1,section=self.secA,date=today,token="valid-token-123",created_by=self.teacher_user)
+        self.c.force_authenticate(self.teacher_user)
+        r=self.c.post("/api/v1/qr-attendance/check-in/",{"token":"valid-token-123","student":self.stu.pk},format="json")
+        assert r.status_code==201 and r.data["status"]=="present", r.data
+        assert m.AttendanceRecord.objects.filter(tenant=self.t1,student=self.stu,status="present").count()==1
+        r2=self.c.post("/api/v1/qr-attendance/check-in/",{"token":"valid-token-123","student":self.stu.pk},format="json")
+        assert r2.status_code==400 and "Duplicate" in r2.data["detail"], r2.data
+        r3=self.c.post("/api/v1/qr-attendance/check-in/",{"token":"wrong-token","student":self.stu.pk},format="json")
+        assert r3.status_code==404, r3.data
+        r4=self.c.post("/api/v1/qr-attendance/check-in/",{"token":"valid-token-123","student":self.stu_b.pk},format="json")
+        assert r4.status_code==400 and "section" in r4.data["detail"].lower(), r4.data
+        qr2=m.QRAttendanceSession.objects.create(tenant=self.t1,section=self.secA,date=today+timezone.timedelta(days=1),token="student-token-456",created_by=self.teacher_user)
+        self.c.force_authenticate(self.student_user)
+        r5=self.c.post("/api/v1/qr-attendance/check-in/",{"token":"student-token-456","student":self.stu_b.pk},format="json")
+        assert r5.status_code==403, r5.data
+        r6=self.c.post("/api/v1/qr-attendance/check-in/",{"token":"student-token-456","student":self.stu.pk},format="json")
+        assert r6.status_code==201, r6.data
+    def test_events_crud_and_cross_tenant_isolation(self):
+        self.c.force_authenticate(self.owner)
+        starts=timezone.now()+timezone.timedelta(days=2)
+        r=self.c.post("/api/v1/events/",{"title":"Tenant One Event","starts_at":starts.isoformat(),"ends_at":(starts+timezone.timedelta(hours=1)).isoformat(),"attendees":"Parents","location":"Hall"},format="json")
+        assert r.status_code==201, r.data
+        event_id=r.data["id"]
+        r2=self.c.get("/api/v1/events/"); assert event_id in [x["id"] for x in r2.data["results"]]
+        self.c.force_authenticate(self.owner2)
+        r3=self.c.get("/api/v1/events/"); assert event_id not in [x["id"] for x in r3.data["results"]]
+        assert self.c.get(f"/api/v1/events/{event_id}/").status_code==404
+    def test_pwa_manifest_service_worker_and_dashboard_tags(self):
+        self.client.force_login(self.owner)  # dashboard is login-protected (fix round, 10 Dec 2026)
+        r=self.client.get("/")
+        assert r.status_code==200 and b'rel="manifest"' in r.content and b'name="theme-color"' in r.content and b"service-worker.js" in r.content
+        r2=self.client.get("/manifest.json")
+        assert r2.status_code==200 and r2.json()["name"]=="EduCore AI" and r2.json()["display"]=="standalone", r2.content
+        r3=self.client.get("/service-worker.js")
+        assert r3.status_code==200 and b"educore-ai-v1" in r3.content and r3["Service-Worker-Allowed"]=="/"
+        from django.contrib.staticfiles import finders
+        assert finders.find("core/manifest.json") is not None
+        assert finders.find("core/service-worker.js") is not None
+        assert finders.find("core/icons/icon-192.png") is not None
+
+class TenantIsolationSweepTests(TestCase):
+    """Phase 8: iterate every tenant-owned list endpoint as tenant B's owner and
+    assert that no tenant A record leaks (list or detail)."""
+    def setUp(self):
+        self.plan=m.Plan.objects.create(name="SWEEPPlan",max_students=500,max_staff=100)
+        self.ta=m.Tenant.objects.create(name="Sweep A",slug="sweep-a",plan=self.plan,subscription_status="active")
+        self.tb=m.Tenant.objects.create(name="Sweep B",slug="sweep-b",plan=self.plan,subscription_status="active")
+        self.owner_a=User.objects.create_user("sweep_owner_a",password="Strong@12345"); m.Membership.objects.create(user=self.owner_a,tenant=self.ta,role="owner")
+        self.owner_b=User.objects.create_user("sweep_owner_b",password="Strong@12345"); m.Membership.objects.create(user=self.owner_b,tenant=self.tb,role="owner")
+        t=self.ta; today=timezone.localdate(); now=timezone.now()
+        def mk(model,**kw): return model.objects.create(tenant=t,**kw)
+        self.grade=mk(m.GradeLevel,name="Grade 9"); self.sec=mk(m.Section,grade=self.grade,name="A")
+        self.subj=mk(m.Subject,name="Mathematics",code="MATH"); self.campus=mk(m.Campus,name="Main Campus",city="Lahore")
+        self.year=mk(m.AcademicYear,name="2026-27",start_date=today,end_date=today+timezone.timedelta(days=300),is_current=True)
+        self.staff=mk(m.Staff,full_name="Sweep Teacher",role_type="teacher")
+        self.guardian=mk(m.Guardian,full_name="Sweep Guardian",phone="0300-9999999")
+        self.student=mk(m.Student,admission_no="SW-001",full_name="Sweep Student",grade=self.grade,section=self.sec)
+        link=mk(m.GuardianStudentLink,guardian=self.guardian,student=self.student)
+        admission=mk(m.AdmissionApplication,applicant_name="Sweep Applicant",grade=self.grade)
+        att_sess=mk(m.AttendanceSession,grade=self.grade,section=self.sec,date=today)
+        att_rec=mk(m.AttendanceRecord,session=att_sess,student=self.student,status="present")
+        fee_struct=mk(m.FeeStructure,grade=self.grade,name="Monthly Fees",academic_year=self.year)
+        fee_item=mk(m.FeeItem,structure=fee_struct,name="Tuition",amount=Decimal("1000"))
+        invoice=mk(m.Invoice,student=self.student,issue_date=today,due_date=today)
+        inv_line=mk(m.InvoiceLine,invoice=invoice,description="Tuition",amount=Decimal("1000"))
+        payment=mk(m.Payment,invoice=invoice,amount=Decimal("400"),method="cash")
+        announcement=mk(m.Announcement,title="Sweep Notice",body="Hello")
+        audit=mk(m.AuditEvent,actor=self.owner_a,action="sweep.test",target_type="Student",target_id=str(self.student.pk))
+        room=mk(m.Room,name="Room 1",code="SW-1",capacity=30)
+        avail=mk(m.TeacherAvailability,staff=self.staff,weekday=0,start_time="08:00",end_time="14:00")
+        slot=mk(m.TimetableSlot,section=self.sec,subject=self.subj,teacher=self.staff,room=room,academic_year=self.year,weekday=0,period_number=1,start_time="08:00",end_time="08:45")
+        comp=mk(m.SalaryComponent,name="Sweep Allowance",component_type="allowance",calc_type="fixed",amount=Decimal("100"))
+        salary=mk(m.StaffSalary,staff=self.staff,basic_salary=Decimal("50000"))
+        period=mk(m.PayrollPeriod,month=12,year=2026)
+        payslip=mk(m.Payslip,period=period,staff=self.staff,basic_salary=Decimal("50000"),gross_pay=Decimal("50000"),net_pay=Decimal("50000"))
+        scale=mk(m.GradeScale,name="Sweep Scale",is_default=True)
+        band=mk(m.GradeBand,scale=scale,grade="A",min_percent=Decimal("80"),max_percent=Decimal("100"),gpa=Decimal("3.70"))
+        exam=mk(m.Exam,name="Sweep Exam")
+        exam_subj=mk(m.ExamSubject,exam=exam,subject=self.subj,section=self.sec)
+        mark=mk(m.Mark,exam_subject=exam_subj,student=self.student,marks_obtained=Decimal("90"))
+        result=mk(m.StudentResult,exam=exam,student=self.student,section=self.sec,total_obtained=Decimal("90"),total_max=Decimal("100"),percentage=Decimal("90.00"),overall_grade="A",gpa=Decimal("3.70"),passed=True,status="published")
+        course=mk(m.CourseSpace,subject=self.subj,section=self.sec,teacher=self.staff,title="Sweep Course",is_published=True)
+        module=mk(m.LearningModule,course_space=course,title="Sweep Module",order=1)
+        lesson=mk(m.Lesson,module=module,title="Sweep Lesson",order=1)
+        assignment=mk(m.Assignment,course_space=course,title="Sweep Assignment",due_date=now+timezone.timedelta(days=3),max_marks=Decimal("10"))
+        submission=mk(m.Submission,assignment=assignment,student=self.student,submission_text="Work")
+        quiz=mk(m.Quiz,course_space=course,title="Sweep Quiz")
+        question=mk(m.QuizQuestion,quiz=quiz,question_text="2+2?",options=["3","4"],correct_option=1,order=1)
+        attempt=mk(m.QuizAttempt,quiz=quiz,student=self.student,answers={str(question.pk):1},score=1,total=1,percentage=Decimal("100.00"))
+        vehicle=mk(m.Vehicle,registration="SWEEP-1",vehicle_type="bus",capacity=40)
+        route=mk(m.TransportRoute,name="Sweep Route")
+        stop=mk(m.RouteStop,route=route,name="Sweep Stop",order=1)
+        allocation=mk(m.TransportAllocation,student=self.student,route=route,vehicle=vehicle,stop_name="Sweep Stop")
+        lib_item=mk(m.LibraryItem,title="Sweep Book",total_copies=2)
+        loan=mk(m.Loan,item=lib_item,student=self.student,issue_date=today,due_date=today+timezone.timedelta(days=7))
+        inv_item=mk(m.InventoryItem,name="Sweep Item",low_stock_threshold=5)
+        movement=mk(m.StockMovement,item=inv_item,movement_type="in",quantity=3,reason="Sweep")
+        hostel=mk(m.Hostel,name="Sweep Hostel",gender="mixed")
+        hostel_room=mk(m.HostelRoom,hostel=hostel,room_number="1",capacity=2)
+        room_alloc=mk(m.RoomAllocation,room=hostel_room,student=self.student,check_in=today)
+        cert_tmpl=mk(m.CertificateTemplate,name="Sweep Certificate",cert_type="merit")
+        cert=mk(m.IssuedCertificate,template=cert_tmpl,student=self.student)
+        ai_log=mk(m.AIQueryLog,user=self.owner_a,role="owner",question="attendance?",intent="attendance_summary",status="answered",sources=["AttendanceRecord"],response_summary="ok")
+        config=mk(m.IntegrationConfig,channel="email",provider_name="Sweep Stub",is_enabled=False,config={"api_key":"sweep-secret"})
+        outbound=mk(m.OutboundMessage,channel="email",recipient="guardian@example.com",template="fee_reminder",subject="Fee",body="Body",student=self.student)
+        event=mk(m.Event,title="Sweep Event",starts_at=now+timezone.timedelta(days=1),ends_at=now+timezone.timedelta(days=1,hours=1),attendees="Staff")
+        qr=mk(m.QRAttendanceSession,section=self.sec,date=today,token="sweep-token-a",created_by=self.owner_a)
+        self.cases=[
+            ("campuses",self.campus),("academic-years",self.year),("grades",self.grade),("sections",self.sec),
+            ("subjects",self.subj),("staff",self.staff),("students",self.student),("guardians",self.guardian),
+            ("guardian-links",link),("admissions",admission),("attendance-sessions",att_sess),("attendance-records",att_rec),
+            ("fee-structures",fee_struct),("fee-items",fee_item),("invoices",invoice),("invoice-lines",inv_line),
+            ("payments",payment),("receipts",payment.receipt),("announcements",announcement),("audit-events",audit),
+            ("rooms",room),("teacher-availability",avail),("timetable-slots",slot),("salary-components",comp),
+            ("staff-salaries",salary),("payroll-periods",period),("payslips",payslip),("grade-scales",scale),
+            ("grade-bands",band),("exams",exam),("exam-subjects",exam_subj),("marks",mark),("results",result),
+            ("course-spaces",course),("modules",module),("lessons",lesson),("assignments",assignment),
+            ("submissions",submission),("quizzes",quiz),("quiz-questions",question),("quiz-attempts",attempt),
+            ("vehicles",vehicle),("routes",route),("route-stops",stop),("transport-allocations",allocation),
+            ("library-items",lib_item),("loans",loan),("inventory-items",inv_item),("stock-movements",movement),
+            ("hostels",hostel),("hostel-rooms",hostel_room),("room-allocations",room_alloc),("certificate-templates",cert_tmpl),
+            ("certificates",cert),("integrations/configs",config),("integrations/messages",outbound),
+            ("events",event),("qr-attendance-sessions",qr),
+        ]
+        self.c=APIClient()
+    def test_no_tenant_a_record_leaks_to_tenant_b(self):
+        assert len(self.cases)==58, len(self.cases)
+        self.c.force_authenticate(self.owner_b)
+        for path,obj in self.cases:
+            r=self.c.get(f"/api/v1/{path}/")
+            assert r.status_code==200, (path,r.status_code)
+            ids=[x["id"] for x in r.data.get("results",[])]
+            assert obj.pk not in ids, (path,"leaked in list",obj.pk)
+            assert "sweep-secret" not in str(r.data), (path,"secret leaked")
+            d=self.c.get(f"/api/v1/{path}/{obj.pk}/")
+            assert d.status_code==404, (path,"detail status",d.status_code)
+
+class SecurityHardeningTests(TestCase):
+    def setUp(self):
+        self.plan=m.Plan.objects.create(name="SECPlan",max_students=100,max_staff=50)
+        self.t1=m.Tenant.objects.create(name="Security One",slug="sec-one",plan=self.plan,subscription_status="active")
+        self.user=User.objects.create_user("sec_owner",password="Strong@12345"); m.Membership.objects.create(user=self.user,tenant=self.t1,role="owner")
+        self.c=APIClient()
+    def test_login_throttle_after_five_failures(self):
+        for i in range(5):
+            r=self.c.post("/api/v1/auth/login/",{"username":"sec_owner","password":"WrongPass@999"},format="json")
+            assert r.status_code==401, (i,r.status_code)
+        r6=self.c.post("/api/v1/auth/login/",{"username":"sec_owner","password":"WrongPass@999"},format="json")
+        assert r6.status_code==429, r6.status_code
+    def test_security_headers_on_dashboard(self):
+        # Dashboard is login-protected now: anonymous is redirected, headers checked on login page + authed dashboard
+        r0=self.client.get("/")
+        assert r0.status_code==302 and r0.headers.get("Location","").startswith("/login/"), r0.status_code
+        assert self.client.login(username="sec_owner",password="Strong@12345")
+        r=self.client.get("/")
+        assert r.status_code==200
+        assert r.headers.get("X-Content-Type-Options")=="nosniff", r.headers
+        assert r.headers.get("X-Frame-Options")=="DENY", r.headers
+        assert r.headers.get("Referrer-Policy")=="same-origin", r.headers
+        rl=self.client.get("/login/")
+        assert rl.headers.get("X-Content-Type-Options")=="nosniff", rl.headers
+        assert rl.headers.get("X-Frame-Options")=="DENY", rl.headers
+    def test_csrf_enforced_for_session_authenticated_post(self):
+        from django.test import Client
+        c=Client(enforce_csrf_checks=True)
+        assert c.login(username="sec_owner",password="Strong@12345")
+        r=c.post("/api/v1/students/",data='{"admission_no":"CSRF-1","full_name":"Blocked"}',content_type="application/json")
+        assert r.status_code==403, r.status_code
+        assert m.Student.objects.filter(tenant=self.t1,admission_no="CSRF-1").count()==0
+
+# --- Fix round (10 Dec 2026): web login-first flow, dashboard design, web-login throttle ---
+from django.core.cache import cache as _cache
+from django.conf import settings as _settings
+
+class WebAuthTests(TestCase):
+    def setUp(self):
+        _cache.clear()
+        self.plan=m.Plan.objects.create(name="WebPlan",max_students=100,max_staff=50)
+        self.t1=m.Tenant.objects.create(name="Web School",slug="web-school",plan=self.plan,subscription_status="active")
+        self.owner=User.objects.create_user("web_owner",password="<redacted>")
+        m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
+    def test_anonymous_root_redirects_to_login(self):
+        r=self.client.get("/")
+        assert r.status_code==302, r.status_code
+        assert r.headers.get("Location","").startswith("/login/"), r.headers.get("Location")
+    def test_login_page_get_200(self):
+        r=self.client.get("/login/")
+        assert r.status_code==200, r.status_code
+        body=r.content.decode()
+        assert "EduCore AI" in body and 'name="password"' in body and 'name="username"' in body
+        # No credentials may be pre-filled anywhere on the login page
+        assert "WebPass@12345" not in body and "Demo@12345" not in body
+    def test_wrong_password_generic_error_no_session(self):
+        r=self.client.post("/login/",{"username":"web_owner","password":"WrongPass@999"})
+        assert r.status_code==200, r.status_code
+        assert "Invalid username or password." in r.content.decode()
+        r2=self.client.get("/")
+        assert r2.status_code==302, r2.status_code
+        # Unknown user gets the SAME generic error (no enumeration)
+        r3=self.client.post("/login/",{"username":"no_such_user","password":"WrongPass@999"})
+        assert "Invalid username or password." in r3.content.decode()
+    def test_correct_login_dashboard_design_and_user(self):
+        r=self.client.post("/login/",{"username":"web_owner","password":"<redacted>"})
+        assert r.status_code==302 and r.headers.get("Location")=="/", (r.status_code, r.headers.get("Location"))
+        r2=self.client.get("/")
+        assert r2.status_code==200, r2.status_code
+        body=r2.content.decode()
+        for marker in ["sidebar","Logout","WebPlan","Web School","web_owner","Quick Actions","AI Assistant","Fee Collection Summary"]:
+            assert marker in body, marker
+    def test_logout_redirects_to_login_and_locks_dashboard(self):
+        assert self.client.login(username="web_owner",password="<redacted>")
+        assert self.client.get("/").status_code==200
+        r=self.client.post("/logout/")
+        assert r.status_code==302 and r.headers.get("Location","").startswith("/login/"), r.status_code
+        assert self.client.get("/").status_code==302
+    def test_web_login_throttle_locks_after_five_failures(self):
+        for i in range(5):
+            r=self.client.post("/login/",{"username":"web_owner","password":"WrongPass@999"})
+            assert r.status_code==200, (i, r.status_code)
+        # 6th attempt — even with the CORRECT password — is locked out
+        r6=self.client.post("/login/",{"username":"web_owner","password":"<redacted>"})
+        assert r6.status_code==200, r6.status_code
+        assert "Too many failed attempts" in r6.content.decode()
+        assert self.client.get("/").status_code==302
+    def test_anonymous_api_endpoints_still_blocked(self):
+        for path in ["/api/v1/students/","/api/v1/payslips/","/api/v1/certificates/","/api/v1/integrations/configs/"]:
+            r=self.client.get(path)
+            assert r.status_code in (401,403), (path, r.status_code)
+    def test_session_cookie_flags(self):
+        assert _settings.SESSION_COOKIE_HTTPONLY is True
+        assert _settings.SESSION_COOKIE_SAMESITE=="Lax"
+        assert _settings.CSRF_COOKIE_SAMESITE=="Lax"
+    def test_seed_demo_owner_is_staff_superuser(self):
+        from django.core.management import call_command
+        call_command("seed_demo")
+        u=User.objects.get(username="demo_owner")
+        assert u.is_staff and u.is_superuser
+        for name in ["demo_admin","demo_teacher","demo_accountant","demo_principal","demo_student"]:
+            assert not User.objects.get(username=name).is_staff, name

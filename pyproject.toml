@@ -1,0 +1,14 @@
+[project]
+name = "educore-ai"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "Django>=5.0,<5.2",
+    "djangorestframework>=3.15",
+    "drf-spectacular>=0.27",
+    "psycopg[binary]>=3.1",
+    "python-dotenv>=1.0",
+]
+
+[tool.vercel]
+entrypoint = "educore.wsgi:application"
