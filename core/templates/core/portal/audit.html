@@ -1,0 +1,14 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="card">
+  <h3>Audit Log <span class="sub">— latest {{ events|length }} entries</span></h3>
+  <div class="table-wrap"><table>
+    <tr><th>When</th><th>Institution</th><th>Who</th><th>Action</th><th>Record</th></tr>
+    {% for e in events %}
+    <tr><td>{{ e.created_at|date:"d M Y, h:i A" }}</td><td>{{ e.tenant.name }}</td>
+    <td>{{ e.actor.username }}</td><td><span class="pill blue">{{ e.action }}</span></td>
+    <td>{{ e.target_type }}{% if e.target_id %} #{{ e.target_id }}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5"><div class="empty">No activity recorded yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

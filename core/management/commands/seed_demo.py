@@ -13,11 +13,14 @@ class Command(BaseCommand):
         plan2,_=m.Plan.objects.get_or_create(name="Starter",defaults={"max_students":100,"max_staff":20,"price_monthly":Decimal("10000")})
         t,_=m.Tenant.objects.get_or_create(slug="demo-school-lahore",defaults={"name":"Demo School Lahore","plan":plan,"subscription_status":"active"})
         t2,_=m.Tenant.objects.get_or_create(slug="demo-academy-karachi",defaults={"name":"Demo Academy Karachi","plan":plan2,"subscription_status":"trial"})
-        users={r:user(f"demo_{r}",f"{r}@demo.local") for r in ["owner","admin","teacher","accountant","principal","student"]}
+        users={r:user(f"demo_{r}",f"{r}@demo.local") for r in ["owner","admin","teacher","accountant","principal","student","director","superhead","guardian"]}
         # The institution Owner also gets Django-admin access so /admin/ is not a dead end in the demo.
         # All other demo users stay non-staff on purpose.
         _owner=users["owner"]; _owner.is_staff=True; _owner.is_superuser=True; _owner.save()
-        for role,u in users.items(): m.Membership.objects.get_or_create(user=u,tenant=t,defaults={"role":role})
+        role_map={"superhead":"super_head"}
+        for role,u in users.items():
+            mem,_=m.Membership.objects.get_or_create(user=u,tenant=t,defaults={"role":role_map.get(role,role)})
+            if mem.role!=role_map.get(role,role): mem.role=role_map.get(role,role); mem.save(update_fields=["role"])
         other=user("academy_owner","owner2@demo.local"); m.Membership.objects.get_or_create(user=other,tenant=t2,defaults={"role":"owner"})
         campus,_=m.Campus.objects.get_or_create(tenant=t,name="Main Campus",defaults={"city":"Lahore"})
         yr,_=m.AcademicYear.objects.get_or_create(tenant=t,name="2026-27",defaults={"start_date":"2026-08-01","end_date":"2027-05-31","is_current":True})
@@ -33,6 +36,12 @@ class Command(BaseCommand):
             students.append(s)
             g,_=m.Guardian.objects.get_or_create(tenant=t,full_name=f"Guardian of {name}",defaults={"phone":"0300-0000000"})
             m.GuardianStudentLink.objects.get_or_create(tenant=t,guardian=g,student=s,defaults={"relation":"Father"})
+        m.Staff.objects.get_or_create(tenant=t,full_name="Dr. Sarah Ahmed",defaults={"role_type":"principal","email":"principal@demo.local","user":users["principal"]})
+        m.Staff.objects.get_or_create(tenant=t,full_name="Muhammad Aslam",defaults={"role_type":"admin","email":"director@demo.local","user":users["director"]})
+        # Link the demo guardian login to Ali Raza's guardian record (own-child access)
+        _link=m.GuardianStudentLink.objects.filter(tenant=t,student=students[0]).select_related("guardian").first()
+        if _link and _link.guardian.user_id!=users["guardian"].id:
+            _link.guardian.user=users["guardian"]; _link.guardian.save(update_fields=["user"])
         # Second tenant student (isolation proof in seed)
         m.Student.objects.get_or_create(tenant=t2,admission_no="DA-001",defaults={"full_name":"Karachi Only Student","grade":grade2})
         m.AdmissionApplication.objects.get_or_create(tenant=t,applicant_name="New Applicant One",defaults={"grade":grade,"source":"online","status":"pending"})

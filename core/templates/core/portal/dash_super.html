@@ -1,0 +1,29 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+<div class="grid kpi">
+  <div class="kpi-card grad-blue"><div class="label">Institutions</div><div class="value">{{ institutions|length }}</div><div class="hint">on the platform</div></div>
+  <div class="kpi-card grad-teal"><div class="label">Total Students</div><div class="value">{{ total_students }}</div><div class="hint">across all institutions</div></div>
+  <div class="kpi-card grad-purple"><div class="label">Fees Collected</div><div class="value">PKR {{ total_revenue|intcomma }}</div><div class="hint">across all institutions</div></div>
+  <div class="kpi-card grad-orange"><div class="label">Visibility</div><div class="value">You Decide</div><div class="hint"><a href="/portal/{{ portal }}/visibility/" style="color:#fff;text-decoration:underline">Open Visibility Control</a></div></div>
+</div>
+<div class="card">
+  <h3>Institutions</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Institution</th><th>Plan</th><th>Subscription</th><th>Students</th><th>Staff</th><th>Collected</th><th>Dues</th></tr>
+    {% for row in institutions %}
+    <tr><td><b style="color:#fff">{{ row.tenant.name }}</b></td><td>{{ row.tenant.plan.name }}</td>
+    <td>{% if row.tenant.subscription_status == "active" %}<span class="pill green">Active</span>{% elif row.tenant.subscription_status == "trial" %}<span class="pill orange">Trial</span>{% else %}<span class="pill red">{{ row.tenant.get_subscription_status_display }}</span>{% endif %}</td>
+    <td>{{ row.students }}</td><td>{{ row.staff }}</td><td>PKR {{ row.fees.collected|intcomma }}</td><td>PKR {{ row.fees.balance_due|intcomma }}</td></tr>
+    {% empty %}<tr><td colspan="7"><div class="empty">No institutions yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+<div class="card">
+  <h3>Recent Activity</h3>
+  <div class="table-wrap"><table>
+    <tr><th>When</th><th>Institution</th><th>Who</th><th>Action</th></tr>
+    {% for e in audit %}
+    <tr><td>{{ e.created_at|date:"d M Y, h:i A" }}</td><td>{{ e.tenant.name }}</td><td>{{ e.actor.username }}</td><td>{{ e.action }}</td></tr>
+    {% empty %}<tr><td colspan="4"><div class="empty">No activity recorded yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

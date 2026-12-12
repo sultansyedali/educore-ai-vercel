@@ -1,0 +1,17 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="grid cols3">
+  {% for row in rows %}
+  <div class="course-card">
+    <div class="cover grad-teal"><span class="init">{{ row.section.grade.name }} {{ row.section.name }}</span><span class="pill orange">{{ row.students }} students</span></div>
+    <div class="body">
+      <h4>Attendance {{ row.attendance }}%</h4>
+      <div class="meta">{{ row.records }} attendance records</div>
+      <div class="progress"><div style="width:{{ row.attendance }}%"></div></div>
+    </div>
+  </div>
+  {% empty %}
+  <div class="card"><div class="empty">No classes to show.</div></div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+<div class="grid kpi">
+  <div class="kpi-card grad-teal"><div class="label">Fees Collected</div><div class="value">PKR {{ fees.collected|intcomma }}</div><div class="hint">of PKR {{ fees.total|intcomma }} billed</div></div>
+  <div class="kpi-card grad-orange"><div class="label">Balance Due</div><div class="value">PKR {{ fees.balance_due|intcomma }}</div><div class="hint">{{ fees.invoice_count }} invoices</div></div>
+  <div class="kpi-card grad-red"><div class="label">Overdue</div><div class="value">PKR {{ fees.overdue_balance|intcomma }}</div><div class="hint">{{ fees.overdue_invoices }} overdue invoice(s)</div></div>
+  <div class="kpi-card grad-purple"><div class="label">Payroll Net{% if period %} · {{ period }}{% endif %}</div><div class="value">PKR {{ payroll_net|intcomma }}</div><div class="hint">{{ payslips|length }} payslip(s)</div></div>
+</div>
+<div class="grid cols2">
+  <div class="card">
+    <h3>Recent Invoices</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Student</th><th>Total</th><th>Balance</th><th>Status</th></tr>
+      {% for inv in invoices %}
+      <tr><td>{{ inv.student.full_name }}</td><td>PKR {{ inv.total|intcomma }}</td><td>PKR {{ inv.balance|intcomma }}</td>
+      <td>{% if inv.status == "paid" %}<span class="pill green">Paid</span>{% elif inv.status == "partial" %}<span class="pill orange">Partial</span>{% else %}<span class="pill red">Unpaid</span>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">No invoices yet.</div></td></tr>{% endfor %}
+    </table></div>
+    <p style="margin-top:14px"><a class="btn small" href="/portal/{{ portal }}/invoices/">Open Invoices</a></p>
+  </div>
+  <div class="card">
+    <h3>Recent Payments</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Student</th><th>Amount</th><th>Method</th><th>Receipt</th></tr>
+      {% for p in payments %}
+      <tr><td>{{ p.invoice.student.full_name }}</td><td>PKR {{ p.amount|intcomma }}</td><td>{{ p.get_method_display }}</td><td>{{ p.receipt.receipt_no }}</td></tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">No payments recorded yet.</div></td></tr>{% endfor %}
+    </table></div>
+    <p style="margin-top:14px"><a class="btn small ghost" href="/portal/{{ portal }}/payments/">All Payments</a></p>
+  </div>
+</div>
+{% endblock %}

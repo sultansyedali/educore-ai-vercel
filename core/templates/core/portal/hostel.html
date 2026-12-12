@@ -1,0 +1,19 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="grid cols2">
+  <div class="card"><h3>My Hostel Room</h3>
+    {% if room_alloc %}
+    <p style="margin-bottom:8px"><b style="color:#fff">{{ room_alloc.room.hostel.name }}</b> · Room {{ room_alloc.room.room_number }}</p>
+    <p style="color:var(--muted)">Checked in {{ room_alloc.check_in|date:"d M Y" }} · {{ room_alloc.room.occupancy }} of {{ room_alloc.room.capacity }} beds occupied</p>
+    {% else %}<div class="empty">You do not have a hostel room allocation.</div>{% endif %}
+  </div>
+  <div class="card"><h3>My Transport</h3>
+    {% if transport %}
+    <p style="margin-bottom:8px"><b style="color:#fff">{{ transport.route.name }}</b> · {{ transport.vehicle.registration }} ({{ transport.vehicle.get_vehicle_type_display }})</p>
+    <p style="color:var(--muted)">Your stop: {{ transport.stop_name }} · Driver: {{ transport.vehicle.driver_name }}</p>
+    {% else %}<div class="empty">You do not have a transport allocation.</div>{% endif %}
+    {% for r in routes %}<p style="margin-top:12px"><b style="color:#fff">{{ r.name }}</b><br>
+    <span style="color:var(--muted);font-size:13px">{% for s in r.stops.all %}{{ s.name }}{% if not forloop.last %} &rarr; {% endif %}{% endfor %}</span></p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

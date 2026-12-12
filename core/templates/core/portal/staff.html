@@ -1,0 +1,12 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="card">
+  <h3>Staff <span class="sub">— {{ staff|length }} member(s)</span></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th></tr>
+    {% for s in staff %}
+    <tr><td><b style="color:#fff">{{ s.full_name }}</b></td><td><span class="pill blue">{{ s.get_role_type_display }}</span></td><td>{{ s.email }}</td><td>{{ s.phone }}</td></tr>
+    {% empty %}<tr><td colspan="4"><div class="empty">No staff records yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

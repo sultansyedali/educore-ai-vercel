@@ -1,0 +1,55 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="identity" style="background:linear-gradient(120deg,#123A7A,#0C4A5E)">
+  <div class="photo" style="background:linear-gradient(135deg,var(--purple),var(--blue))">LM</div>
+  <div>
+    <h2>Learning Management System</h2>
+    <div class="meta">Courses, lessons, assignments and quizzes — all in one place.</div>
+    <div class="meta" style="margin-top:8px">
+      <span class="pill blue">{{ cards|length }} course(s)</span>
+      <span class="pill purple">{{ total_lessons }} lessons</span>
+      <span class="pill green">{{ total_assignments }} assignments</span>
+      {% if pending_grading %}<span class="pill orange">{{ pending_grading }} waiting for grading</span>{% endif %}
+    </div>
+  </div>
+</div>
+
+<h3 style="color:#fff;margin:6px 0 14px">My Courses</h3>
+<div class="grid cols3">
+  {% for c in cards %}
+  <div class="course-card">
+    <div class="cover {% cycle 'grad-blue' 'grad-teal' 'grad-purple' 'grad-orange' %}">
+      <span class="init">{{ c.initials }}</span>
+      <span class="pill" style="background:rgba(255,255,255,.22);color:#fff">{{ c.course.section.grade.name }} {{ c.course.section.name }}</span>
+    </div>
+    <div class="body">
+      <h4>{{ c.course.title }}</h4>
+      <div class="meta">{{ c.course.subject.name }}{% if c.course.teacher %} · {{ c.course.teacher.full_name }}{% endif %}</div>
+      <p style="margin-bottom:10px">
+        <span class="pill blue">{{ c.modules }} modules</span>
+        <span class="pill purple">{{ c.lessons }} lessons</span>
+        <span class="pill green">{{ c.assignments }} assignments</span>
+        <span class="pill orange">{{ c.quizzes }} quizzes</span>
+      </p>
+      {% if portal == "student" %}
+      <div class="meta">Progress — {{ c.submitted }} of {{ c.assignments }} assignments submitted</div>
+      <div class="progress" style="margin-bottom:14px"><div style="width:{{ c.progress }}%"></div></div>
+      {% endif %}
+      <a class="btn small" href="/portal/{{ portal }}/lms/course/{{ c.course.pk }}/">Open Course</a>
+    </div>
+  </div>
+  {% empty %}
+  <div class="card"><div class="empty"><div class="big">&#9634;</div>No courses available yet.</div></div>
+  {% endfor %}
+</div>
+
+{% if upcoming %}
+<div class="card" style="margin-top:20px">
+  <h3>Coming Up — Assignments To Do</h3>
+  {% for a in upcoming %}
+  <p style="margin-bottom:10px"><b style="color:#fff">{{ a.title }}</b>
+  <span style="color:var(--muted);font-size:13px"> · {{ a.course_space.title }} · Due {{ a.due_date|date:"d M Y" }} · Max {{ a.max_marks }} marks</span></p>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

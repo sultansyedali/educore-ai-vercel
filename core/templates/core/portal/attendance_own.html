@@ -1,0 +1,24 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+{% for card in cards %}
+<div class="card">
+  <h3>{{ card.student.full_name }} <span class="sub">— {{ card.student.grade.name }} {{ card.student.section.name }}</span></h3>
+  <div class="grid kpi" style="margin-bottom:6px">
+    <div class="kpi-card grad-blue"><div class="label">Attendance</div><div class="value">{{ card.attendance.attendance_percent }}%</div><div class="hint">{{ card.attendance.records }} school days recorded</div></div>
+    <div class="kpi-card grad-green"><div class="label">Present / Late</div><div class="value">{{ card.attendance.attended }}</div><div class="hint">days attended</div></div>
+    <div class="kpi-card grad-red"><div class="label">Absent</div><div class="value">{{ card.attendance.absent }}</div><div class="hint">days absent</div></div>
+    <div class="kpi-card grad-orange"><div class="label">Leave</div><div class="value">{{ card.attendance.leave }}</div><div class="hint">days on leave</div></div>
+  </div>
+  <div class="progress" style="margin:14px 0"><div style="width:{{ card.attendance.attendance_percent }}%"></div></div>
+  <div class="table-wrap"><table>
+    <tr><th>Date</th><th>Status</th></tr>
+    {% for r in card.records %}
+    <tr><td>{{ r.session.date|date:"d M Y" }}</td>
+    <td>{% if r.status == "present" %}<span class="pill green">Present</span>{% elif r.status == "late" %}<span class="pill orange">Late</span>{% elif r.status == "leave" %}<span class="pill blue">Leave</span>{% else %}<span class="pill red">Absent</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="2"><div class="empty">No attendance recorded yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% empty %}
+<div class="card"><div class="empty">No student record is linked to your account yet.</div></div>
+{% endfor %}
+{% endblock %}

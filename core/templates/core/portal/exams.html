@@ -1,0 +1,33 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+{% for row in exam_rows %}
+<div class="card">
+  <h3>{{ row.exam.name }}
+    {% if row.exam.status == "published" %}<span class="pill green">Published</span>{% else %}<span class="pill gray">Draft</span>{% endif %}
+    <span class="sub">— {{ row.counts.draft|default:0 }} draft · {{ row.counts.approved|default:0 }} approved · {{ row.counts.published|default:0 }} published</span>
+  </h3>
+  <form method="post" class="no-print">
+    {% csrf_token %}<input type="hidden" name="exam" value="{{ row.exam.pk }}">
+    <button class="btn small ghost" name="action" value="compute">Compute Results</button>
+    <button class="btn small ghost" name="action" value="approve">Approve</button>
+    <button class="btn small" name="action" value="publish">Publish to Students</button>
+  </form>
+</div>
+{% empty %}
+<div class="card"><div class="empty">No exams created yet.</div></div>
+{% endfor %}
+{% if exam %}
+<div class="card">
+  <h3>{{ exam.name }} — Results</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Rank</th><th>Student</th><th>Total</th><th>Percentage</th><th>Grade</th><th>Result</th><th>Status</th></tr>
+    {% for r in results %}
+    <tr><td>{{ r.rank }}</td><td><b style="color:#fff">{{ r.student.full_name }}</b></td>
+    <td>{{ r.total_obtained }} / {{ r.total_max }}</td><td>{{ r.percentage }}%</td><td>{{ r.overall_grade }}</td>
+    <td>{% if r.passed %}<span class="pill green">Passed</span>{% else %}<span class="pill red">Failed</span>{% endif %}</td>
+    <td><span class="pill gray">{{ r.get_status_display }}</span></td></tr>
+    {% empty %}<tr><td colspan="7"><div class="empty">No results computed yet — use Compute Results above.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

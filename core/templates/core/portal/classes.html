@@ -1,0 +1,23 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+{% for c in classes %}
+<div class="card">
+  <h3>{{ c.section.grade.name }} {{ c.section.name }} <span class="sub">— {{ c.subjects|join:", " }} · {{ c.students }} students</span></h3>
+  <p style="margin-bottom:12px"><span class="pill blue">Attendance {{ c.attendance }}%</span>
+  <span class="pill green">{{ c.passed }} passed</span> <span class="pill red">{{ c.failed }} failed</span></p>
+  <div class="progress" style="margin-bottom:16px"><div style="width:{{ c.attendance }}%"></div></div>
+  <div class="table-wrap"><table>
+    <tr><th>Student</th><th>Admission No</th><th>Status</th></tr>
+    {% for stu in c.students_list %}
+    <tr><td><b style="color:#fff">{{ stu.full_name }}</b></td><td>{{ stu.admission_no }}</td><td><span class="pill green">{{ stu.get_status_display }}</span></td></tr>
+    {% empty %}<tr><td colspan="3"><div class="empty">No students in this class.</div></td></tr>{% endfor %}
+  </table></div>
+  <p style="margin-top:14px" class="no-print">
+    <a class="btn small" href="/portal/{{ portal }}/attendance/?section={{ c.section.pk }}">Mark Attendance</a>
+    <a class="btn small ghost" href="/portal/{{ portal }}/marks/">Enter Marks</a>
+  </p>
+</div>
+{% empty %}
+<div class="card"><div class="empty">No classes are assigned to you yet.</div></div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+{% if can_act %}
+<div class="card no-print">
+  <h3>Issue Certificate</h3>
+  <form method="post" class="form-grid">
+    {% csrf_token %}<input type="hidden" name="action" value="issue">
+    <div class="field"><label class="f">Certificate</label>
+      <select name="template" required>{% for t in templates %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="f">Student</label>
+      <select name="student" required>{% for s in students %}<option value="{{ s.pk }}">{{ s.full_name }} ({{ s.admission_no }})</option>{% endfor %}</select></div>
+    <div><button class="btn" type="submit">Issue Certificate</button></div>
+  </form>
+</div>
+{% endif %}
+<div class="card">
+  <h3>Certificates <button class="btn small ghost no-print" style="float:right" onclick="window.print()">Print</button></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Serial</th><th>Student</th><th>Certificate</th><th>Issued</th><th>Status</th>{% if can_act %}<th class="no-print"></th>{% endif %}</tr>
+    {% for c in certificates %}
+    <tr><td>{{ c.serial_number }}</td><td><b style="color:#fff">{{ c.student.full_name }}</b></td>
+    <td>{{ c.template.name }}</td><td>{{ c.issue_date|date:"d M Y" }}</td>
+    <td>{% if c.is_valid %}<span class="pill green">Valid</span>{% else %}<span class="pill red">Revoked</span>{% endif %}</td>
+    {% if can_act %}<td class="no-print">{% if c.is_valid %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke">
+      <input type="hidden" name="certificate" value="{{ c.pk }}">
+      <button class="btn small danger" type="submit">Revoke</button></form>{% endif %}</td>{% endif %}
+    </tr>
+    {% empty %}<tr><td colspan="6"><div class="empty">No certificates issued yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

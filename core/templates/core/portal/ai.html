@@ -1,0 +1,32 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="identity" style="background:linear-gradient(120deg,#123A7A,#3B1470)">
+  <div class="photo" style="background:linear-gradient(135deg,var(--purple),var(--blue))">AI</div>
+  <div>
+    <h2>EduCore AI Assistant</h2>
+    <div class="meta">Ask about attendance, fees, results, students who need attention, payroll or library — answered from your institution's own records, only what your role may see.</div>
+  </div>
+</div>
+<div class="card">
+  <form method="post">
+    {% csrf_token %}
+    <div class="field"><label class="f">Your Question</label>
+      <input type="text" name="question" value="{{ question }}" placeholder="e.g. Which students are at risk?" required></div>
+    <button class="btn" type="submit">Ask</button>
+  </form>
+  <p style="margin-top:16px;color:var(--muted);font-size:13px">Try:</p>
+  <div class="quick" style="margin-top:8px">
+    {% for q in suggested %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="question" value="{{ q }}">
+      <button type="submit" style="all:unset;cursor:pointer;background:#0A1E42;border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--text);font-weight:600;font-size:13.5px;width:100%;text-align:center">{{ q }}</button>
+    </form>
+    {% endfor %}
+  </div>
+</div>
+{% if answer %}
+<div class="card" style="border-color:var(--purple)">
+  <h3>Answer</h3>
+  <p style="font-size:16px;line-height:1.55">{{ answer }}</p>
+</div>
+{% endif %}
+{% endblock %}

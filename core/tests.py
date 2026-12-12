@@ -54,8 +54,8 @@ class Base(TestCase):
     def test_stats_and_dashboard(self):
         self.c.force_authenticate(self.owner)
         r=self.c.get("/api/v1/stats/"); assert r.status_code==200 and r.data["students"]>=1
-        self.client.force_login(self.owner)  # dashboard is login-protected (fix round, 10 Dec 2026)
-        r2=self.client.get("/"); assert r2.status_code==200 and b"EduCore AI" in r2.content
+        self.client.force_login(self.owner)  # root sends each role to its own portal (redesign, 13 Dec 2026)
+        r2=self.client.get("/",follow=True); assert r2.status_code==200 and b"EduCore AI" in r2.content
 
 class ExamsResultsTests(TestCase):
     def setUp(self):
@@ -668,8 +668,8 @@ class IntegrationsMobileTests(TestCase):
         r3=self.c.get("/api/v1/events/"); assert event_id not in [x["id"] for x in r3.data["results"]]
         assert self.c.get(f"/api/v1/events/{event_id}/").status_code==404
     def test_pwa_manifest_service_worker_and_dashboard_tags(self):
-        self.client.force_login(self.owner)  # dashboard is login-protected (fix round, 10 Dec 2026)
-        r=self.client.get("/")
+        self.client.force_login(self.owner)  # root sends each role to its own portal (redesign, 13 Dec 2026)
+        r=self.client.get("/",follow=True)
         assert r.status_code==200 and b'rel="manifest"' in r.content and b'name="theme-color"' in r.content and b"service-worker.js" in r.content
         r2=self.client.get("/manifest.json")
         assert r2.status_code==200 and r2.json()["name"]=="EduCore AI" and r2.json()["display"]=="standalone", r2.content
@@ -794,7 +794,7 @@ class SecurityHardeningTests(TestCase):
         r0=self.client.get("/")
         assert r0.status_code==302 and r0.headers.get("Location","").startswith("/login/"), r0.status_code
         assert self.client.login(username="sec_owner",password="Strong@12345")
-        r=self.client.get("/")
+        r=self.client.get("/",follow=True)
         assert r.status_code==200
         assert r.headers.get("X-Content-Type-Options")=="nosniff", r.headers
         assert r.headers.get("X-Frame-Options")=="DENY", r.headers
@@ -844,14 +844,17 @@ class WebAuthTests(TestCase):
     def test_correct_login_dashboard_design_and_user(self):
         r=self.client.post("/login/",{"username":"web_owner","password":"<redacted>"})
         assert r.status_code==302 and r.headers.get("Location")=="/", (r.status_code, r.headers.get("Location"))
-        r2=self.client.get("/")
+        r2=self.client.get("/",follow=True)
         assert r2.status_code==200, r2.status_code
         body=r2.content.decode()
-        for marker in ["sidebar","Logout","WebPlan","Web School","web_owner","Quick Actions","AI Assistant","Fee Collection Summary"]:
+        # Owner lands in the Director portal with the new shell (redesign, 13 Dec 2026)
+        for marker in ["sidebar","Logout","WebPlan","Web School","web_owner","Director Portal","AI Assistant","Fee Collection Summary"]:
             assert marker in body, marker
+        # No backend/API details may show in the UI (Ali's rule)
+        assert "/api/v1/" not in body and "stub" not in body.lower()
     def test_logout_redirects_to_login_and_locks_dashboard(self):
         assert self.client.login(username="web_owner",password="<redacted>")
-        assert self.client.get("/").status_code==200
+        assert self.client.get("/",follow=True).status_code==200
         r=self.client.post("/logout/")
         assert r.status_code==302 and r.headers.get("Location","").startswith("/login/"), r.status_code
         assert self.client.get("/").status_code==302
@@ -879,3 +882,105 @@ class WebAuthTests(TestCase):
         assert u.is_staff and u.is_superuser
         for name in ["demo_admin","demo_teacher","demo_accountant","demo_principal","demo_student"]:
             assert not User.objects.get(username=name).is_staff, name
+
+# --- Redesign (13 Dec 2026): role portals + Super Head visibility matrix ---
+class PortalTests(TestCase):
+    def setUp(self):
+        _cache.clear()
+        from django.core.management import call_command
+        call_command("seed_demo")
+        self.c=APIClient()
+    def _login(self,username):
+        self.client.logout()
+        assert self.client.login(username=username,password="Demo@12345"), username
+    def test_each_role_lands_on_own_portal(self):
+        expected={"demo_superhead":"/portal/super-head/dashboard/","demo_director":"/portal/director/dashboard/",
+                  "demo_owner":"/portal/director/dashboard/","demo_principal":"/portal/principal/dashboard/",
+                  "demo_admin":"/portal/principal/dashboard/","demo_accountant":"/portal/accountant/dashboard/",
+                  "demo_teacher":"/portal/teacher/dashboard/","demo_student":"/portal/student/dashboard/",
+                  "demo_guardian":"/portal/guardian/dashboard/"}
+        for username,home in expected.items():
+            self._login(username)
+            r=self.client.get("/")
+            assert r.status_code==302 and r.headers.get("Location")==home,(username,r.headers.get("Location"))
+            r2=self.client.get(home)
+            assert r2.status_code==200,(username,r2.status_code)
+            body=r2.content.decode()
+            assert "/api/v1/" not in body and "stub" not in body.lower(),username
+    def test_accountant_cannot_open_results_page_or_api(self):
+        self._login("demo_accountant")
+        assert self.client.get("/portal/accountant/dashboard/").status_code==200
+        assert self.client.get("/portal/principal/exams/").status_code==403
+        self.c.force_authenticate(User.objects.get(username="demo_accountant"))
+        assert self.c.get("/api/v1/results/").status_code==403
+        assert self.c.get("/api/v1/marks/").status_code==403
+        assert self.c.get("/api/v1/invoices/").status_code==200
+    def test_student_cannot_open_payroll_or_other_portals(self):
+        self._login("demo_student")
+        assert self.client.get("/portal/student/dashboard/").status_code==200
+        assert self.client.get("/portal/accountant/payroll/").status_code==403
+        assert self.client.get("/portal/teacher/dashboard/").status_code==403
+        assert self.client.get("/portal/super-head/visibility/").status_code==403
+        self.c.force_authenticate(User.objects.get(username="demo_student"))
+        assert self.c.get("/api/v1/payslips/").status_code==403
+        r=self.c.get("/api/v1/results/")
+        assert r.status_code==200 and r.data["count"]==1, r.data  # own published result only
+        r2=self.c.get("/api/v1/students/")
+        assert r2.data["count"]==1 and r2.data["results"][0]["full_name"]=="Ali Raza", r2.data
+    def test_teacher_sees_only_own_class_data(self):
+        self._login("demo_teacher")
+        r=self.client.get("/portal/teacher/classes/")
+        assert r.status_code==200 and b"Grade 9 A" in r.content
+        self.c.force_authenticate(User.objects.get(username="demo_teacher"))
+        r2=self.c.get("/api/v1/students/")
+        assert r2.data["count"]==10, r2.data  # Grade 9 A is her class
+        assert self.c.get("/api/v1/invoices/").status_code==403  # fees not visible to teacher
+    def test_guardian_sees_only_own_child(self):
+        self._login("demo_guardian")
+        r=self.client.get("/portal/guardian/dashboard/")
+        assert r.status_code==200 and b"Ali Raza" in r.content and b"Hassan Javed" not in r.content
+        self.c.force_authenticate(User.objects.get(username="demo_guardian"))
+        r2=self.c.get("/api/v1/results/")
+        assert r2.data["count"]==1, r2.data
+        assert self.c.get("/api/v1/course-spaces/").status_code==403  # LMS not visible to guardian
+    def test_super_head_matrix_change_takes_effect(self):
+        # Default: accountant cannot see exams. Super Head grants view -> menu/page/API open.
+        self._login("demo_superhead")
+        r=self.client.get("/portal/super-head/visibility/")
+        assert r.status_code==200 and b"Visibility" in r.content
+        from .visibility import EDITABLE_ROLES, MODULE_KEYS, DEFAULT_MATRIX
+        data={}
+        for role in EDITABLE_ROLES:
+            for module in MODULE_KEYS:
+                data[f"level_{role}_{module}"]=DEFAULT_MATRIX[role][module]
+        data["level_accountant_exams"]="view"
+        r2=self.client.post("/portal/super-head/visibility/",data)
+        assert r2.status_code==302, r2.status_code
+        assert m.RoleVisibility.objects.filter(role="accountant",module="exams",level="view").exists()
+        self.c.force_authenticate(User.objects.get(username="demo_accountant"))
+        assert self.c.get("/api/v1/results/").status_code==200
+        # Revoke again -> denied again
+        self._login("demo_superhead")
+        data["level_accountant_exams"]="none"
+        self.client.post("/portal/super-head/visibility/",data)
+        self.c.force_authenticate(User.objects.get(username="demo_accountant"))
+        assert self.c.get("/api/v1/results/").status_code==403
+    def test_teacher_can_mark_attendance_and_enter_marks_via_portal(self):
+        self._login("demo_teacher")
+        sec=m.Section.objects.get(tenant__slug="demo-school-lahore",name="A")
+        stu=m.Student.objects.get(tenant__slug="demo-school-lahore",admission_no="DS-001")
+        r=self.client.post("/portal/teacher/attendance/",{"section":sec.pk,"date":str(timezone.localdate()),f"status_{stu.pk}":"late"})
+        assert r.status_code==302, r.status_code
+        rec=m.AttendanceRecord.objects.get(session__section=sec,session__date=timezone.localdate(),student=stu)
+        assert rec.status=="late", rec.status
+        es=m.ExamSubject.objects.filter(tenant__slug="demo-school-lahore",subject__code="MATH").first()
+        r2=self.client.post("/portal/teacher/marks/",{"exam_subject":es.pk,f"marks_{stu.pk}":"90"})
+        assert r2.status_code==302, r2.status_code
+        assert m.Mark.objects.get(exam_subject=es,student=stu).marks_obtained==Decimal("90")
+    def test_student_lms_submit_and_quiz_via_portal(self):
+        self._login("demo_student")
+        r=self.client.get("/portal/student/lms/")
+        assert r.status_code==200 and b"Science" in r.content and b"/api/v1/" not in r.content
+        course=m.CourseSpace.objects.get(tenant__slug="demo-school-lahore",title__startswith="Science")
+        r2=self.client.get(f"/portal/student/lms/course/{course.pk}/")
+        assert r2.status_code==200 and b"Photosynthesis" in r2.content

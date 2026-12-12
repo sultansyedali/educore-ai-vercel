@@ -1,0 +1,33 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+{% if ident %}
+<div class="identity">
+  <div class="photo">{{ ident.initials }}</div>
+  <div>
+    <h2>{{ ident.student.full_name }}</h2>
+    <div class="meta">{{ ident.student.admission_no }} · {{ ident.student.grade.name }} {{ ident.student.section.name }} · {{ tenant_name }}</div>
+  </div>
+</div>
+<div class="grid cols2">
+  <div class="card"><h3>Student Information</h3>
+    <div class="table-wrap"><table style="min-width:0">
+      <tr><td style="color:var(--muted)">Admission No</td><td><b style="color:#fff">{{ ident.student.admission_no }}</b></td></tr>
+      <tr><td style="color:var(--muted)">Class</td><td>{{ ident.student.grade.name }} {{ ident.student.section.name }}</td></tr>
+      <tr><td style="color:var(--muted)">Status</td><td><span class="pill green">{{ ident.student.get_status_display }}</span></td></tr>
+      <tr><td style="color:var(--muted)">Attendance</td><td>{{ ident.attendance.attendance_percent }}%</td></tr>
+      <tr><td style="color:var(--muted)">Fee Balance</td><td>PKR {{ ident.fees.balance_due|intcomma }}</td></tr>
+    </table></div>
+  </div>
+  <div class="card"><h3>Account</h3>
+    <div class="table-wrap"><table style="min-width:0">
+      <tr><td style="color:var(--muted)">Username</td><td><b style="color:#fff">{{ username }}</b></td></tr>
+      <tr><td style="color:var(--muted)">Role</td><td>{{ role_label }}</td></tr>
+      <tr><td style="color:var(--muted)">Institution</td><td>{{ tenant_name }}</td></tr>
+    </table></div>
+    <p style="margin-top:16px"><a class="btn small ghost" href="/change-password/">Change Password</a></p>
+  </div>
+</div>
+{% else %}
+<div class="card"><div class="empty">Your student record is not linked yet. Please contact the school office.</div></div>
+{% endif %}
+{% endblock %}

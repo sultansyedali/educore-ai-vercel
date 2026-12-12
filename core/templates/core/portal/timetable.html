@@ -1,0 +1,31 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+{% if sections %}
+<div class="card no-print">
+  <form method="get">
+    <label class="f">Class</label>
+    <select name="section" onchange="this.form.submit()" style="max-width:320px">
+      {% for s in sections %}<option value="{{ s.pk }}" {% if section and s.pk == section.pk %}selected{% endif %}>{{ s.grade.name }} {{ s.name }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+{% endif %}
+<div class="card">
+  <h3>{% if section %}{{ section.grade.name }} {{ section.name }} — {% endif %}Weekly Time Table
+  <button class="btn small ghost no-print" style="float:right" onclick="window.print()">Print</button></h3>
+  {% for day in days %}
+  <div class="tt-day">
+    <div class="dname">{{ day.name }}{% if forloop.counter0 == today_wd %} <span class="pill green">Today</span>{% endif %}</div>
+    <div class="tt-blocks">
+      {% for s in day.slots %}
+      <div class="tt-block {% cycle 'grad-blue' 'grad-teal' 'grad-purple' 'grad-orange' %}">
+        <div class="time">{{ s.start_time|time:"h:i A" }} – {{ s.end_time|time:"h:i A" }} · Period {{ s.period_number }}</div>
+        <div class="subj">{{ s.subject.name }}</div>
+        <div class="meta">{{ s.teacher.full_name }} · Room {{ s.room.code }}{% if portal == "teacher" %} · {{ s.section.grade.name }} {{ s.section.name }}{% endif %}</div>
+      </div>
+      {% empty %}<div class="empty" style="padding:12px">No classes</div>{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

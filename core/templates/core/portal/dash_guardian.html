@@ -1,0 +1,30 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+{% for ident in children %}
+<div class="identity">
+  <div class="photo">{{ ident.initials }}</div>
+  <div>
+    <h2>{{ ident.student.full_name }}</h2>
+    <div class="meta">{{ ident.student.admission_no }} · {{ ident.student.grade.name }} {{ ident.student.section.name }} · {{ tenant_name }}</div>
+  </div>
+</div>
+<div class="grid kpi">
+  <div class="kpi-card grad-blue"><div class="label">Attendance</div><div class="value">{{ ident.attendance.attendance_percent }}%</div><div class="hint">{{ ident.attendance.attended }} of {{ ident.attendance.records }} days</div></div>
+  <div class="kpi-card grad-purple"><div class="label">Latest Result</div><div class="value">{% if ident.result %}{{ ident.result.percentage }}%{% else %}—{% endif %}</div><div class="hint">{% if ident.result %}{{ ident.result.exam.name }} · Grade {{ ident.result.overall_grade }}{% else %}No published result yet{% endif %}</div></div>
+  <div class="kpi-card grad-teal"><div class="label">Fees Paid</div><div class="value">PKR {{ ident.fees.collected|intcomma }}</div><div class="hint">of PKR {{ ident.fees.total|intcomma }}</div></div>
+  <div class="kpi-card grad-orange"><div class="label">Balance Due</div><div class="value">PKR {{ ident.fees.balance_due|intcomma }}</div><div class="hint">{% if ident.fees.overdue_invoices %}Overdue — please contact the office{% else %}Nothing overdue{% endif %}</div></div>
+</div>
+{% empty %}
+<div class="card"><div class="empty"><div class="big">&#9634;</div>No child record is linked to your account yet. Please contact the school office.</div></div>
+{% endfor %}
+<div class="grid cols2">
+  <div class="card"><h3>Upcoming Events</h3>
+    {% for e in events %}<p style="margin-bottom:10px"><b style="color:#fff">{{ e.title }}</b><br><span style="color:var(--muted);font-size:13px">{{ e.starts_at|date:"d M Y, h:i A" }}</span></p>
+    {% empty %}<div class="empty">No upcoming events scheduled.</div>{% endfor %}
+  </div>
+  <div class="card"><h3>Notifications</h3>
+    {% for ann in announcements %}<p style="margin-bottom:10px"><b style="color:#fff">{{ ann.title }}</b><br><span style="color:var(--muted);font-size:13px">{{ ann.body|truncatechars:110 }}</span></p>
+    {% empty %}<div class="empty">No notifications yet.</div>{% endfor %}
+  </div>
+</div>
+{% endblock %}

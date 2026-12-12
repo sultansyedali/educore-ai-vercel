@@ -1,0 +1,46 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="card no-print">
+  <form method="get" class="form-grid">
+    <div class="field"><label class="f">Class</label>
+      <select name="section" onchange="this.form.submit()">
+        {% for s in sections %}<option value="{{ s.pk }}" {% if section and s.pk == section.pk %}selected{% endif %}>{{ s.grade.name }} {{ s.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label class="f">Date</label>
+      <input type="date" name="date" value="{{ day|date:'Y-m-d' }}" onchange="this.form.submit()">
+    </div>
+  </form>
+</div>
+{% if section %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="section" value="{{ section.pk }}">
+  <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+  <div class="card">
+    <h3>{{ section.grade.name }} {{ section.name }} <span class="sub">— {{ day|date:"d M Y" }} · {{ students|length }} students</span></h3>
+    <div class="table-wrap"><table>
+      <tr><th>Student</th><th>Admission No</th><th>Overall Attendance</th><th>Today</th></tr>
+      {% for row in students %}
+      <tr>
+        <td><b style="color:#fff">{{ row.student.full_name }}</b></td>
+        <td>{{ row.student.admission_no }}</td>
+        <td>{{ row.attendance.attendance_percent }}%</td>
+        <td>
+          <select name="status_{{ row.student.pk }}" style="width:auto">
+            <option value="present" {% if row.status == "present" %}selected{% endif %}>Present</option>
+            <option value="absent" {% if row.status == "absent" %}selected{% endif %}>Absent</option>
+            <option value="late" {% if row.status == "late" %}selected{% endif %}>Late</option>
+            <option value="leave" {% if row.status == "leave" %}selected{% endif %}>Leave</option>
+          </select>
+        </td>
+      </tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">No students in this class.</div></td></tr>{% endfor %}
+    </table></div>
+    <p style="margin-top:16px"><button class="btn" type="submit">Save Attendance</button></p>
+  </div>
+</form>
+{% else %}
+<div class="card"><div class="empty">No classes are assigned to you yet.</div></div>
+{% endif %}
+{% endblock %}

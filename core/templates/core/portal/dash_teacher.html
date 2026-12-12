@@ -1,0 +1,50 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="identity">
+  <div class="photo">{{ initials }}</div>
+  <div>
+    <h2>{{ display_name }}</h2>
+    <div class="meta">Teacher · {{ tenant_name }}{% if staff %} · {{ staff.email }}{% endif %}</div>
+  </div>
+</div>
+<div class="grid kpi">
+  <div class="kpi-card grad-blue"><div class="label">My Classes</div><div class="value">{{ classes|length }}</div><div class="hint">sections you teach</div></div>
+  <div class="kpi-card grad-teal"><div class="label">Today ({{ today_name }})</div><div class="value">{{ today_slots|length }}</div><div class="hint">periods scheduled</div></div>
+  <div class="kpi-card grad-orange"><div class="label">Pending Grading</div><div class="value">{{ pending_grading }}</div><div class="hint">submissions waiting</div></div>
+  <div class="kpi-card grad-purple"><div class="label">Students</div><div class="value">{% for c in classes %}{{ c.students }}{% if not forloop.last %} + {% endif %}{% empty %}0{% endfor %}</div><div class="hint">across your classes</div></div>
+</div>
+<div class="card no-print">
+  <h3>Quick Actions</h3>
+  <div class="quick">
+    <a href="/portal/{{ portal }}/attendance/">Mark Attendance</a>
+    <a href="/portal/{{ portal }}/marks/">Enter Marks</a>
+    <a href="/portal/{{ portal }}/assignments/">Upload Assignment</a>
+    <a href="/portal/{{ portal }}/lms/">Open LMS</a>
+    <a href="/portal/{{ portal }}/timetable/">My Timetable</a>
+  </div>
+</div>
+<h3 style="color:#fff;margin:6px 0 14px">My Classes</h3>
+<div class="grid cols3">
+  {% for c in classes %}
+  <div class="course-card">
+    <div class="cover grad-blue"><span class="init">{{ c.section.grade.name }} {{ c.section.name }}</span><span class="pill orange">{{ c.students }} students</span></div>
+    <div class="body">
+      <h4>{{ c.subjects|join:", " }}</h4>
+      <div class="meta">Attendance {{ c.attendance }}%</div>
+      <div class="progress" style="margin-bottom:12px"><div style="width:{{ c.attendance }}%"></div></div>
+      <span class="pill green">{{ c.passed }} passed</span> <span class="pill red">{{ c.failed }} failed</span>
+      <p style="margin-top:14px"><a class="btn small" href="/portal/{{ portal }}/attendance/?section={{ c.section.pk }}">Mark Attendance</a></p>
+    </div>
+  </div>
+  {% empty %}
+  <div class="card"><div class="empty">No classes are assigned to you yet.</div></div>
+  {% endfor %}
+</div>
+<div class="card" style="margin-top:20px">
+  <h3>Today's Periods — {{ today_name }}</h3>
+  {% for s in today_slots %}
+  <p style="margin-bottom:10px"><span class="pill blue">{{ s.start_time|time:"h:i A" }} – {{ s.end_time|time:"h:i A" }}</span>
+  <b style="color:#fff"> {{ s.subject.name }}</b> <span style="color:var(--muted)">· {{ s.section.grade.name }} {{ s.section.name }} · Room {{ s.room.code }}</span></p>
+  {% empty %}<div class="empty">No periods scheduled for today.</div>{% endfor %}
+</div>
+{% endblock %}

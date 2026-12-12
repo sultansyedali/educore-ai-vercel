@@ -1,0 +1,92 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="identity" style="background:linear-gradient(120deg,#123A7A,#0C4A5E)">
+  <div class="photo" style="background:linear-gradient(135deg,var(--purple),var(--blue))">{{ course.subject.code }}</div>
+  <div>
+    <h2>{{ course.title }}</h2>
+    <div class="meta">{{ course.subject.name }} · {{ course.section.grade.name }} {{ course.section.name }}{% if course.teacher %} · {{ course.teacher.full_name }}{% endif %}</div>
+    {% if course.description %}<div class="meta">{{ course.description }}</div>{% endif %}
+  </div>
+</div>
+
+<div class="grid cols2">
+  <div>
+    {% for block in modules %}
+    <div class="card">
+      <h3>{{ block.module.title }}</h3>
+      {% for lesson in block.lessons %}
+      <p style="margin-bottom:12px">
+        <span class="pill {% if lesson.resource_type == 'video' %}purple{% elif lesson.resource_type == 'document' %}blue{% else %}teal{% endif %}">{{ lesson.get_resource_type_display }}</span>
+        <b style="color:#fff"> {{ lesson.title }}</b>
+        {% if lesson.content %}<br><span style="color:var(--muted);font-size:13.5px">{{ lesson.content }}</span>{% endif %}
+        {% if lesson.resource_url %}<br><a href="{{ lesson.resource_url }}" target="_blank" rel="noopener">Open resource</a>{% endif %}
+      </p>
+      {% empty %}<div class="empty">No lessons in this module yet.</div>{% endfor %}
+    </div>
+    {% empty %}
+    <div class="card"><div class="empty">Course content is being prepared.</div></div>
+    {% endfor %}
+  </div>
+
+  <div>
+    <div class="card">
+      <h3>Assignments</h3>
+      {% for row in assignments %}
+      <div style="border-bottom:1px solid var(--line);padding:12px 0">
+        <b style="color:#fff">{{ row.assignment.title }}</b>
+        <span class="pill orange">Due {{ row.assignment.due_date|date:"d M Y" }}</span>
+        <span class="pill blue">Max {{ row.assignment.max_marks }}</span>
+        {% if row.assignment.instructions %}<p style="color:var(--muted);font-size:13.5px;margin:6px 0">{{ row.assignment.instructions }}</p>{% endif %}
+        {% if portal == "student" %}
+          {% if row.submission %}
+            {% if row.submission.status == "graded" %}
+            <p><span class="pill green">Graded: {{ row.submission.marks_obtained }} / {{ row.assignment.max_marks }}</span>
+            {% if row.submission.feedback %}<span style="color:var(--muted);font-size:13px"> — {{ row.submission.feedback }}</span>{% endif %}</p>
+            {% else %}
+            <p><span class="pill blue">Submitted</span>{% if row.submission.is_late %} <span class="pill red">Late</span>{% endif %}</p>
+            {% endif %}
+          {% endif %}
+          {% if not row.submission or row.submission.status != "graded" %}
+          <form method="post" style="margin-top:8px">
+            {% csrf_token %}<input type="hidden" name="action" value="submit">
+            <input type="hidden" name="assignment" value="{{ row.assignment.pk }}">
+            <textarea name="submission_text" rows="3" placeholder="Write your answer here..." required>{% if row.submission %}{{ row.submission.submission_text }}{% endif %}</textarea>
+            <p style="margin-top:8px"><button class="btn small" type="submit">{% if row.submission %}Resubmit{% else %}Submit{% endif %}</button></p>
+          </form>
+          {% endif %}
+        {% else %}
+          <p style="color:var(--muted);font-size:13px">{{ row.submissions }} submitted · {{ row.graded }} graded</p>
+        {% endif %}
+      </div>
+      {% empty %}<div class="empty">No assignments yet.</div>{% endfor %}
+    </div>
+
+    <div class="card">
+      <h3>Quizzes</h3>
+      {% for row in quizzes %}
+      <div style="border-bottom:1px solid var(--line);padding:12px 0">
+        <b style="color:#fff">{{ row.quiz.title }}</b>
+        <span class="pill purple">{{ row.questions|length }} questions</span>
+        {% if row.attempt %}<span class="pill green">Your score: {{ row.attempt.score }}/{{ row.attempt.total }} ({{ row.attempt.percentage }}%)</span>{% endif %}
+        {% if portal == "student" %}
+        <form method="post" style="margin-top:10px">
+          {% csrf_token %}<input type="hidden" name="action" value="quiz">
+          <input type="hidden" name="quiz" value="{{ row.quiz.pk }}">
+          {% for q in row.questions %}
+          <p style="margin:10px 0 6px"><b style="color:#fff">{{ forloop.counter }}. {{ q.question_text }}</b></p>
+          {% for opt in q.options %}
+          <label style="display:block;margin:4px 0 4px 14px;color:#DCE8FB;font-size:14px">
+            <input type="radio" name="q_{{ q.pk }}" value="{{ forloop.counter0 }}" required> {{ opt }}
+          </label>
+          {% endfor %}
+          {% endfor %}
+          <p style="margin-top:10px"><button class="btn small" type="submit">Submit Quiz</button></p>
+        </form>
+        {% endif %}
+      </div>
+      {% empty %}<div class="empty">No quizzes yet.</div>{% endfor %}
+    </div>
+  </div>
+</div>
+<p><a href="/portal/{{ portal }}/lms/">&larr; Back to LMS</a></p>
+{% endblock %}

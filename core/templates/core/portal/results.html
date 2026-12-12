@@ -1,0 +1,21 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="grid kpi">
+  <div class="kpi-card grad-blue"><div class="label">Exam</div><div class="value" style="font-size:22px">{{ exam.name|default:"—" }}</div><div class="hint">{{ results|length }} result(s)</div></div>
+  <div class="kpi-card grad-green"><div class="label">Passed</div><div class="value">{{ passed }}</div><div class="hint">students</div></div>
+  <div class="kpi-card grad-red"><div class="label">Failed</div><div class="value">{{ failed }}</div><div class="hint">students</div></div>
+  <div class="kpi-card grad-purple"><div class="label">Status</div><div class="value" style="font-size:22px">{{ exam.get_status_display|default:"—" }}</div><div class="hint">publication state</div></div>
+</div>
+<div class="card">
+  <h3>Class Results <button class="btn small ghost no-print" style="float:right" onclick="window.print()">Print</button></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Rank</th><th>Student</th><th>Total</th><th>Percentage</th><th>Grade</th><th>GPA</th><th>Result</th><th>Status</th></tr>
+    {% for r in results %}
+    <tr><td>{{ r.rank }}</td><td><b style="color:#fff">{{ r.student.full_name }}</b></td>
+    <td>{{ r.total_obtained }} / {{ r.total_max }}</td><td>{{ r.percentage }}%</td><td>{{ r.overall_grade }}</td><td>{{ r.gpa }}</td>
+    <td>{% if r.passed %}<span class="pill green">Passed</span>{% else %}<span class="pill red">Failed</span>{% endif %}</td>
+    <td><span class="pill gray">{{ r.get_status_display }}</span></td></tr>
+    {% empty %}<tr><td colspan="8"><div class="empty">No results computed yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+{% for card in cards %}
+<div class="card">
+  <h3>{{ card.student.full_name }} <span class="sub">— {{ card.student.grade.name }} {{ card.student.section.name }}</span>
+  <button class="btn small ghost no-print" style="float:right" onclick="window.print()">Print Result Card</button></h3>
+  {% for r in card.results %}
+  <p style="margin:14px 0 8px"><b style="color:#fff">{{ r.exam.name }}</b>
+    <span class="pill blue">{{ r.percentage }}%</span> <span class="pill purple">Grade {{ r.overall_grade }}</span>
+    <span class="pill gray">GPA {{ r.gpa }}</span> <span class="pill gray">Rank {{ r.rank }}</span>
+    {% if r.passed %}<span class="pill green">Passed</span>{% else %}<span class="pill red">Failed</span>{% endif %}</p>
+  <div class="table-wrap"><table>
+    <tr><th>Subject</th><th>Marks</th><th>Percentage</th><th>Grade</th><th>Result</th></tr>
+    {% for d in r.subjects_detail %}
+    <tr><td>{{ d.subject }}</td><td>{{ d.marks_obtained }} / {{ d.max_marks }}</td><td>{{ d.percentage }}%</td><td>{{ d.grade }}</td>
+    <td>{% if d.passed %}<span class="pill green">Pass</span>{% else %}<span class="pill red">Fail</span>{% endif %}</td></tr>
+    {% endfor %}
+    <tr><td><b style="color:#fff">Total</b></td><td><b style="color:#fff">{{ r.total_obtained }} / {{ r.total_max }}</b></td><td><b style="color:#fff">{{ r.percentage }}%</b></td><td></td><td></td></tr>
+  </table></div>
+  {% empty %}<div class="empty">No published results yet. Results appear here once the school publishes them.</div>{% endfor %}
+</div>
+{% empty %}
+<div class="card"><div class="empty">No student record is linked to your account yet.</div></div>
+{% endfor %}
+{% endblock %}

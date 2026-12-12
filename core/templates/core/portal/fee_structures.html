@@ -1,0 +1,16 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+{% for st in structures %}
+<div class="card">
+  <h3>{{ st.name }} <span class="sub">— {{ st.grade.name }}</span></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Fee Item</th><th>Amount</th></tr>
+    {% for item in st.items.all %}
+    <tr><td>{{ item.name }}</td><td>PKR {{ item.amount|intcomma }}</td></tr>
+    {% empty %}<tr><td colspan="2"><div class="empty">No fee items in this structure.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% empty %}
+<div class="card"><div class="empty">No fee structures defined yet.</div></div>
+{% endfor %}
+{% endblock %}

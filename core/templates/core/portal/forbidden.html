@@ -1,0 +1,12 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="card">
+  <div class="empty">
+    <div class="big">&#128274;</div>
+    <h3 style="color:#fff;margin-bottom:8px">This area is not available for your role</h3>
+    <p>Your {{ role_label }} account does not have access to this section.<br>
+    If you believe you need it, please ask the Super Head.</p>
+    <p style="margin-top:18px"><a class="btn" href="/portal/{{ portal }}/dashboard/">Go to My Dashboard</a></p>
+  </div>
+</div>
+{% endblock %}

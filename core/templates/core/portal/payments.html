@@ -1,0 +1,13 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+<div class="card">
+  <h3>Payments &amp; Receipts <button class="btn small ghost no-print" style="float:right" onclick="window.print()">Print</button></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Receipt</th><th>Student</th><th>Amount</th><th>Method</th><th>Received</th></tr>
+    {% for p in payments %}
+    <tr><td>{{ p.receipt.receipt_no }}</td><td><b style="color:#fff">{{ p.invoice.student.full_name }}</b></td>
+    <td>PKR {{ p.amount|intcomma }}</td><td>{{ p.get_method_display }}</td><td>{{ p.received_at|date:"d M Y, h:i A" }}</td></tr>
+    {% empty %}<tr><td colspan="5"><div class="empty">No payments recorded yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

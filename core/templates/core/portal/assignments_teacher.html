@@ -1,0 +1,52 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="card no-print">
+  <h3>Upload New Assignment</h3>
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="action" value="create">
+    <div class="form-grid">
+      <div class="field"><label class="f">Course</label>
+        <select name="course_space" required>
+          {% for c in courses %}<option value="{{ c.pk }}">{{ c.title }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field"><label class="f">Title</label><input type="text" name="title" required placeholder="Assignment title"></div>
+      <div class="field"><label class="f">Due Date &amp; Time</label><input type="datetime-local" name="due_date" required></div>
+      <div class="field"><label class="f">Maximum Marks</label><input type="number" name="max_marks" step="0.5" min="1" value="10" required></div>
+    </div>
+    <div class="field"><label class="f">Instructions</label><textarea name="instructions" rows="3" placeholder="What should students do?"></textarea></div>
+    <button class="btn" type="submit">Upload Assignment</button>
+  </form>
+</div>
+
+{% for row in assignments %}
+<div class="card">
+  <h3>{{ row.assignment.title }}
+    <span class="sub">— {{ row.assignment.course_space.title }} · Due {{ row.assignment.due_date|date:"d M Y" }} · Max {{ row.assignment.max_marks }}</span>
+    {% if row.pending %}<span class="pill orange">{{ row.pending }} to grade</span>{% endif %}
+  </h3>
+  <div class="table-wrap"><table>
+    <tr><th>Student</th><th>Submitted</th><th>Status</th><th>Answer</th><th class="no-print">Grade</th></tr>
+    {% for s in row.submissions %}
+    <tr>
+      <td><b style="color:#fff">{{ s.student.full_name }}</b></td>
+      <td>{{ s.submitted_at|date:"d M Y" }}{% if s.is_late %} <span class="pill red">Late</span>{% endif %}</td>
+      <td>{% if s.status == "graded" %}<span class="pill green">{{ s.marks_obtained }} / {{ row.assignment.max_marks }}</span>{% else %}<span class="pill blue">Submitted</span>{% endif %}</td>
+      <td style="max-width:320px">{{ s.submission_text|truncatechars:140 }}</td>
+      <td class="no-print">
+        <form method="post" style="display:flex;gap:6px">
+          {% csrf_token %}<input type="hidden" name="action" value="grade">
+          <input type="hidden" name="submission" value="{{ s.pk }}">
+          <input type="number" name="marks_obtained" step="0.5" min="0" max="{{ row.assignment.max_marks }}" placeholder="Marks" style="width:90px" required>
+          <input type="text" name="feedback" placeholder="Feedback" style="width:150px">
+          <button class="btn small" type="submit">Grade</button>
+        </form>
+      </td>
+    </tr>
+    {% empty %}<tr><td colspan="5"><div class="empty">No submissions yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% empty %}
+<div class="card"><div class="empty">No assignments yet — upload your first one above.</div></div>
+{% endfor %}
+{% endblock %}

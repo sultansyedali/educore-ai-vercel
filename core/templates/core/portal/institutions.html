@@ -1,0 +1,24 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+<div class="card">
+  <h3>All Institutions</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Institution</th><th>Plan</th><th>Subscription</th><th>Students</th><th>Staff</th><th>Members</th><th>Collected</th><th>Dues</th></tr>
+    {% for row in rows %}
+    <tr><td><b style="color:#fff">{{ row.tenant.name }}</b></td><td>{{ row.tenant.plan.name }}</td>
+    <td>{% if row.tenant.subscription_status == "active" %}<span class="pill green">Active</span>{% elif row.tenant.subscription_status == "trial" %}<span class="pill orange">Trial</span>{% else %}<span class="pill red">{{ row.tenant.get_subscription_status_display }}</span>{% endif %}</td>
+    <td>{{ row.students }}</td><td>{{ row.staff }}</td><td>{{ row.members }}</td>
+    <td>PKR {{ row.fees.collected|intcomma }}</td><td>PKR {{ row.fees.balance_due|intcomma }}</td></tr>
+    {% empty %}<tr><td colspan="8"><div class="empty">No institutions yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+<div class="card">
+  <h3>Subscription Plans</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Plan</th><th>Max Students</th><th>Max Staff</th><th>Monthly Price</th></tr>
+    {% for p in plans %}
+    <tr><td><b style="color:#fff">{{ p.name }}</b></td><td>{{ p.max_students }}</td><td>{{ p.max_staff }}</td><td>{{ p.currency }} {{ p.price_monthly }}</td></tr>
+    {% empty %}<tr><td colspan="4"><div class="empty">No plans defined.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

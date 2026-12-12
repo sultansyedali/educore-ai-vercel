@@ -1,0 +1,44 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="grid kpi">
+  <div class="kpi-card grad-blue"><div class="label">Vehicles</div><div class="value">{{ vehicles|length }}</div><div class="hint">{{ routes|length }} route(s)</div></div>
+  <div class="kpi-card grad-teal"><div class="label">Library Items</div><div class="value">{{ library_items|length }}</div><div class="hint">{{ loans|length }} active loan(s)</div></div>
+  <div class="kpi-card grad-purple"><div class="label">Hostel Occupancy</div><div class="value">{{ hostel_occupied }}/{{ hostel_capacity }}</div><div class="hint">beds occupied</div></div>
+  <div class="kpi-card grad-orange"><div class="label">Inventory Items</div><div class="value">{{ inventory|length }}</div><div class="hint">tracked in stock</div></div>
+</div>
+<div class="grid cols2">
+  <div class="card"><h3>Transport</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Vehicle</th><th>Type</th><th>Capacity</th><th>Driver</th></tr>
+      {% for v in vehicles %}<tr><td><b style="color:#fff">{{ v.registration }}</b></td><td>{{ v.get_vehicle_type_display }}</td><td>{{ v.capacity }}</td><td>{{ v.driver_name }}</td></tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">No vehicles yet.</div></td></tr>{% endfor %}
+    </table></div>
+    {% for r in routes %}<p style="margin-top:12px"><b style="color:#fff">{{ r.name }}</b><br>
+    <span style="color:var(--muted);font-size:13px">{% for s in r.stops.all %}{{ s.name }}{% if not forloop.last %} &rarr; {% endif %}{% endfor %}</span></p>{% endfor %}
+  </div>
+  <div class="card"><h3>Library — Active Loans</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Book</th><th>Borrower</th><th>Due</th><th>Status</th></tr>
+      {% for l in loans %}<tr><td>{{ l.item.title }}</td><td>{{ l.borrower_name }}</td><td>{{ l.due_date|date:"d M Y" }}</td>
+      <td>{% if l.is_overdue %}<span class="pill red">Overdue</span>{% else %}<span class="pill green">Issued</span>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">No active loans.</div></td></tr>{% endfor %}
+    </table></div>
+  </div>
+  <div class="card"><h3>Inventory</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Item</th><th>Category</th><th>Quantity</th><th>Status</th></tr>
+      {% for i in inventory %}<tr><td><b style="color:#fff">{{ i.name }}</b></td><td>{{ i.category }}</td><td>{{ i.quantity }} {{ i.unit }}</td>
+      <td>{% if i.is_low_stock %}<span class="pill red">Low Stock</span>{% else %}<span class="pill green">In Stock</span>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">No inventory items yet.</div></td></tr>{% endfor %}
+    </table></div>
+  </div>
+  <div class="card"><h3>Hostel Rooms</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Hostel</th><th>Room</th><th>Occupancy</th><th>Free Beds</th></tr>
+      {% for r in rooms %}<tr><td>{{ r.hostel.name }}</td><td><b style="color:#fff">{{ r.room_number }}</b></td>
+      <td>{{ r.occupancy }}/{{ r.capacity }}</td><td>{{ r.available_beds }}</td></tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">No hostel rooms yet.</div></td></tr>{% endfor %}
+    </table></div>
+  </div>
+</div>
+{% endblock %}

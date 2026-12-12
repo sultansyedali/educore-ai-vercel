@@ -1,0 +1,38 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+{% if fees %}
+<div class="grid kpi">
+  <div class="kpi-card grad-teal"><div class="label">Collected</div><div class="value">PKR {{ fees.collected|intcomma }}</div><div class="hint">of PKR {{ fees.total|intcomma }}</div></div>
+  <div class="kpi-card grad-orange"><div class="label">Balance Due</div><div class="value">PKR {{ fees.balance_due|intcomma }}</div><div class="hint">{{ fees.invoice_count }} invoices</div></div>
+  <div class="kpi-card grad-red"><div class="label">Overdue</div><div class="value">PKR {{ fees.overdue_balance|intcomma }}</div><div class="hint">{{ fees.overdue_invoices }} overdue</div></div>
+  <div class="kpi-card grad-blue"><div class="label">Invoices</div><div class="value">{{ fees.invoice_count }}</div><div class="hint">issued so far</div></div>
+</div>
+{% endif %}
+<div class="card">
+  <h3>Invoices <button class="btn small ghost no-print" style="float:right" onclick="window.print()">Print</button></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Student</th><th>Issued</th><th>Due</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th>{% if portal == "accountant" %}<th class="no-print">Record Payment</th>{% endif %}</tr>
+    {% for inv in invoices %}
+    <tr>
+      <td><b style="color:#fff">{{ inv.student.full_name }}</b></td>
+      <td>{{ inv.issue_date|date:"d M Y" }}</td>
+      <td>{{ inv.due_date|date:"d M Y" }}</td>
+      <td>PKR {{ inv.total|intcomma }}</td><td>PKR {{ inv.paid|intcomma }}</td><td>PKR {{ inv.balance|intcomma }}</td>
+      <td>{% if inv.status == "paid" %}<span class="pill green">Paid</span>{% elif inv.status == "partial" %}<span class="pill orange">Partial</span>{% else %}<span class="pill red">Unpaid</span>{% endif %}</td>
+      {% if portal == "accountant" %}
+      <td class="no-print">
+        {% if inv.balance > 0 %}
+        <form method="post" action="/portal/{{ portal }}/invoices/" style="display:flex;gap:6px">
+          {% csrf_token %}<input type="hidden" name="invoice" value="{{ inv.pk }}">
+          <input type="number" name="amount" step="0.01" min="1" max="{{ inv.balance }}" placeholder="Amount" style="width:110px" required>
+          <select name="method" style="width:auto"><option value="cash">Cash</option><option value="bank">Bank</option><option value="online">Online</option></select>
+          <button class="btn small" type="submit">Record</button>
+        </form>
+        {% else %}<span class="pill green">Settled</span>{% endif %}
+      </td>
+      {% endif %}
+    </tr>
+    {% empty %}<tr><td colspan="8"><div class="empty">No invoices yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

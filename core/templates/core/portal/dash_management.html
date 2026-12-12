@@ -1,0 +1,48 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+<div class="grid kpi">
+  <div class="kpi-card grad-blue"><div class="label">Total Students</div><div class="value">{{ kpis.students }}</div><div class="hint">{{ kpis.staff }} staff members</div></div>
+  <div class="kpi-card grad-teal"><div class="label">Attendance Today</div><div class="value">{{ kpis.attendance_today }}%</div><div class="hint">{{ today|date:"d M Y" }}</div></div>
+  <div class="kpi-card grad-purple"><div class="label">Fees Collected</div><div class="value">PKR {{ kpis.fees.collected|intcomma }}</div><div class="hint">dues PKR {{ kpis.fees.balance_due|intcomma }}</div></div>
+  <div class="kpi-card grad-orange"><div class="label">Admissions Pending</div><div class="value">{{ kpis.admissions_pending }}</div><div class="hint">{{ at_risk_count }} student(s) need attention</div></div>
+</div>
+<div class="card">
+  <h3>Fee Collection Summary</h3>
+  <div class="progress"><div style="width:{% widthratio kpis.fees.collected kpis.fees.total 100 %}%"></div></div>
+  <p style="color:var(--muted);margin-top:10px;font-size:13.5px">Collected PKR {{ kpis.fees.collected|intcomma }} of PKR {{ kpis.fees.total|intcomma }} · Overdue PKR {{ kpis.fees.overdue_balance|intcomma }}</p>
+</div>
+<div class="grid cols2">
+  <div class="card">
+    <h3>Top Performers</h3>
+    {% for r in top_results %}
+    <p style="margin-bottom:12px"><b style="color:#fff">{{ r.student.full_name }}</b>
+    <span class="pill blue">{{ r.percentage }}%</span> <span class="pill purple">Grade {{ r.overall_grade }}</span>
+    <span style="color:var(--muted);font-size:13px"> {{ r.exam.name }}</span></p>
+    <div class="progress" style="margin-bottom:14px"><div style="width:{{ r.percentage }}%"></div></div>
+    {% empty %}<div class="empty">No results computed yet.</div>{% endfor %}
+  </div>
+  <div class="card">
+    <h3>Pending Admissions</h3>
+    {% for app in pending_admissions %}
+    <p style="margin-bottom:10px"><b style="color:#fff">{{ app.applicant_name }}</b>
+    <span style="color:var(--muted);font-size:13px"> · {{ app.grade.name }} · {{ app.get_source_display }}</span>
+    <span class="pill orange">Pending</span></p>
+    {% empty %}<div class="empty">No pending admissions.</div>{% endfor %}
+    <h3 style="margin-top:20px">Exams</h3>
+    {% for exam in exams %}
+    <p style="margin-bottom:10px"><b style="color:#fff">{{ exam.name }}</b>
+    {% if exam.status == "published" %}<span class="pill green">Published</span>{% else %}<span class="pill gray">Draft</span>{% endif %}</p>
+    {% empty %}<div class="empty">No exams yet.</div>{% endfor %}
+  </div>
+</div>
+<div class="grid cols2">
+  <div class="card"><h3>Upcoming Events</h3>
+    {% for e in events %}<p style="margin-bottom:10px"><b style="color:#fff">{{ e.title }}</b><br><span style="color:var(--muted);font-size:13px">{{ e.starts_at|date:"d M Y, h:i A" }}</span></p>
+    {% empty %}<div class="empty">No upcoming events scheduled.</div>{% endfor %}
+  </div>
+  <div class="card"><h3>Announcements</h3>
+    {% for ann in announcements %}<p style="margin-bottom:10px"><b style="color:#fff">{{ ann.title }}</b><br><span style="color:var(--muted);font-size:13px">{{ ann.body|truncatechars:110 }}</span></p>
+    {% empty %}<div class="empty">No announcements yet.</div>{% endfor %}
+  </div>
+</div>
+{% endblock %}

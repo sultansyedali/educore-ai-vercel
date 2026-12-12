@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from decimal import Decimal
 import uuid
 
-ROLES=[("owner","Owner"),("admin","Admin"),("principal","Principal"),("accountant","Accountant"),("teacher","Teacher"),("student","Student"),("guardian","Guardian")]
+ROLES=[("super_head","Super Head"),("director","Director"),("owner","Owner"),("admin","Admin"),("principal","Principal"),("accountant","Accountant"),("teacher","Teacher"),("student","Student"),("guardian","Guardian")]
 
 class Plan(models.Model):
     name=models.CharField(max_length=60,unique=True)
@@ -67,6 +67,7 @@ class Staff(TenantOwned):
     email=models.EmailField(blank=True); phone=models.CharField(max_length=30,blank=True)
     def __str__(self): return self.full_name
 class Guardian(TenantOwned):
+    user=models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name="guardian_records")
     full_name=models.CharField(max_length=120); phone=models.CharField(max_length=30,blank=True); email=models.EmailField(blank=True)
 class Student(TenantOwned):
     user=models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name="student_records")
@@ -684,3 +685,14 @@ class QRAttendanceSession(TenantOwned):
         if not self.token: self.token=uuid.uuid4().hex
         super().save(*a,**k)
     def __str__(self): return f"QR attendance {self.section} on {self.date}"
+
+# ---------------- Role visibility matrix (Super Head control) ----------------
+# Platform-level (not tenant-owned): the Super Head decides which role sees
+# which module. Rows here override the code defaults in core/visibility.py.
+class RoleVisibility(models.Model):
+    role=models.CharField(max_length=20,choices=ROLES)
+    module=models.CharField(max_length=40)
+    level=models.CharField(max_length=8,choices=[("full","Full use"),("view","View only"),("none","Not visible")],default="none")
+    updated_at=models.DateTimeField(auto_now=True)
+    class Meta: unique_together=("role","module"); ordering=["role","module"]
+    def __str__(self): return f"{self.role} / {self.module} = {self.level}"

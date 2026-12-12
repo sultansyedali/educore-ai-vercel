@@ -1,0 +1,31 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="card no-print">
+  <form method="get">
+    <label class="f">Exam Subject</label>
+    <select name="exam_subject" onchange="this.form.submit()" style="max-width:460px">
+      {% for x in subjects %}
+      <option value="{{ x.pk }}" {% if es and x.pk == es.pk %}selected{% endif %}>{{ x.exam.name }} — {{ x.subject.name }} ({{ x.section.grade.name }} {{ x.section.name }})</option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+{% if es %}
+<form method="post">
+  {% csrf_token %}<input type="hidden" name="exam_subject" value="{{ es.pk }}">
+  <div class="card">
+    <h3>{{ es.subject.name }} <span class="sub">— {{ es.exam.name }} · {{ es.section.grade.name }} {{ es.section.name }} · Max {{ es.max_marks }} · Pass {{ es.pass_marks }}</span></h3>
+    <div class="table-wrap"><table>
+      <tr><th>Student</th><th>Admission No</th><th>Marks Obtained</th></tr>
+      {% for row in students %}
+      <tr><td><b style="color:#fff">{{ row.student.full_name }}</b></td><td>{{ row.student.admission_no }}</td>
+      <td><input type="number" name="marks_{{ row.student.pk }}" step="0.5" min="0" max="{{ es.max_marks }}" value="{{ row.marks|default_if_none:'' }}" style="width:130px" placeholder="—"></td></tr>
+      {% empty %}<tr><td colspan="3"><div class="empty">No students in this class.</div></td></tr>{% endfor %}
+    </table></div>
+    <p style="margin-top:16px"><button class="btn" type="submit">Save Marks</button></p>
+  </div>
+</form>
+{% else %}
+<div class="card"><div class="empty">No exam subjects are assigned to you yet.</div></div>
+{% endif %}
+{% endblock %}

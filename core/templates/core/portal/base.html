@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page_title }} — EduCore AI</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0A1A33">
+<style>
+:root{--bg:#0A1A33;--bg2:#0B2149;--panel:#10264D;--panel2:#0E2150;--line:#1E3A6E;--text:#EAF1FF;--muted:#9DB4D8;--blue:#2D7FF9;--teal:#12B5A5;--green:#22C55E;--orange:#F59E0B;--purple:#8B5CF6;--red:#EF4444;--radius:14px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:linear-gradient(160deg,var(--bg) 0%,#081226 100%);color:var(--text);min-height:100vh}
+a{color:#7FB3FF;text-decoration:none}
+a:hover{text-decoration:underline}
+/* skeleton */
+#skeleton{position:fixed;inset:0;background:var(--bg);z-index:200;padding:90px 28px;transition:opacity .35s}
+#skeleton.hide{opacity:0;pointer-events:none}
+.sk{border-radius:var(--radius);background:linear-gradient(100deg,#12294F 40%,#1B3A6B 50%,#12294F 60%);background-size:200% 100%;animation:shimmer 1.2s infinite;margin-bottom:18px}
+@keyframes shimmer{to{background-position:-200% 0}}
+/* topbar */
+.topbar{position:fixed;top:0;left:0;right:0;height:64px;background:rgba(11,33,73,.96);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 18px;z-index:100}
+.icon-btn{background:transparent;border:1px solid transparent;color:var(--text);width:40px;height:40px;border-radius:10px;cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center;position:relative}
+.icon-btn:hover{background:#16305E}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:#fff;white-space:nowrap}
+.logo .mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--blue),var(--teal));display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:900;color:#fff}
+.logo small{display:block;font-size:10px;font-weight:600;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.search{flex:1;max-width:460px;margin:0 auto}
+.search input{width:100%;background:#0A1E42;border:1px solid var(--line);border-radius:999px;color:var(--text);padding:10px 18px;font-size:14px;outline:none}
+.search input:focus{border-color:var(--blue)}
+.badge-dot{position:absolute;top:4px;right:4px;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:999px;min-width:17px;height:17px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--purple),var(--blue));display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;cursor:pointer;border:2px solid #2A4A82}
+.dropdown{position:absolute;top:70px;right:16px;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 18px 50px rgba(0,0,0,.5);padding:10px;display:none;z-index:120}
+.dropdown.open{display:block}
+.dropdown h4{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:8px 10px}
+.dropdown a,.dropdown .item{display:block;padding:10px;border-radius:9px;color:var(--text);font-size:14px}
+.dropdown a:hover{background:#16305E;text-decoration:none}
+.dropdown .sub{color:var(--muted);font-size:12px}
+.app-grid{position:absolute;top:70px;left:64px;width:min(560px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 18px 50px rgba(0,0,0,.5);padding:18px;display:none;z-index:120}
+.app-grid.open{display:block}
+.app-grid h4{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.tile{background:#0A1E42;border:1px solid var(--line);border-radius:12px;padding:14px 8px;text-align:center;color:var(--text);font-size:12.5px;font-weight:600}
+.tile:hover{border-color:var(--blue);text-decoration:none}
+.tile .mono{width:42px;height:42px;margin:0 auto 8px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;background:linear-gradient(135deg,var(--blue),var(--purple))}
+/* layout */
+.layout{display:flex;padding-top:64px}
+.sidebar{position:fixed;top:64px;left:0;bottom:0;width:248px;background:rgba(8,20,44,.92);border-right:1px solid var(--line);padding:18px 14px;overflow-y:auto;z-index:90;transition:transform .25s}
+.sidebar .portal-name{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);padding:2px 12px 12px}
+.nav a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:999px;color:#C7D8F5;font-size:14.5px;font-weight:600;margin-bottom:3px}
+.nav a:hover{background:#12294F;text-decoration:none}
+.nav a.active{background:linear-gradient(90deg,var(--blue),#1D6FE0);color:#fff;box-shadow:0 6px 18px rgba(45,127,249,.35)}
+.nav .mono{width:30px;height:30px;flex:0 0 30px;border-radius:9px;background:#16305E;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#9CC2FF}
+.nav a.active .mono{background:rgba(255,255,255,.22);color:#fff}
+.plan-card{margin-top:22px;background:linear-gradient(150deg,#123064,#0C4A5E);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.plan-card .t{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:#8FD8CE;font-weight:700}
+.plan-card .n{font-size:18px;font-weight:800;color:#fff;margin:4px 0}
+.plan-card .s{font-size:12.5px;color:var(--muted)}
+.logout-btn{margin-top:14px;width:100%;background:transparent;border:1px solid var(--line);color:#FFB4B4;border-radius:999px;padding:10px;font-weight:700;cursor:pointer}
+.logout-btn:hover{background:rgba(239,68,68,.12)}
+.main{flex:1;margin-left:248px;padding:26px 28px 60px;max-width:1320px}
+.breadcrumb{font-size:13px;color:var(--muted);margin-bottom:6px}
+.breadcrumb b{color:#C7D8F5}
+h1.page{font-size:27px;font-weight:800;color:#fff;margin-bottom:20px}
+.footer{margin-left:248px;padding:18px 28px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+/* components */
+.card{background:linear-gradient(170deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:20px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.card h3{font-size:16.5px;color:#fff;margin-bottom:14px}
+.card h3 .sub{color:var(--muted);font-size:12.5px;font-weight:600}
+.grid{display:grid;gap:16px}
+.grid.kpi{grid-template-columns:repeat(4,1fr);margin-bottom:20px}
+.grid.cols2{grid-template-columns:repeat(2,1fr)}
+.grid.cols3{grid-template-columns:repeat(3,1fr)}
+.kpi-card{border-radius:var(--radius);padding:18px;color:#fff;box-shadow:0 12px 28px rgba(0,0,0,.3)}
+.kpi-card .label{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;opacity:.88;font-weight:700}
+.kpi-card .value{font-size:29px;font-weight:900;margin:6px 0 2px}
+.kpi-card .hint{font-size:12.5px;opacity:.88}
+.grad-blue{background:linear-gradient(135deg,#2D7FF9,#1D4ED8)}
+.grad-teal{background:linear-gradient(135deg,#12B5A5,#0E7490)}
+.grad-purple{background:linear-gradient(135deg,#8B5CF6,#6D28D9)}
+.grad-orange{background:linear-gradient(135deg,#F59E0B,#EA580C)}
+.grad-green{background:linear-gradient(135deg,#22C55E,#15803D)}
+.grad-red{background:linear-gradient(135deg,#EF4444,#B91C1C)}
+.table-wrap{overflow-x:auto;border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:560px}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line);background:rgba(10,30,66,.55)}
+td{padding:11px 12px;border-bottom:1px solid rgba(30,58,110,.55);color:#DCE8FB;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700}
+.pill.green{background:rgba(34,197,94,.16);color:#4ADE80}
+.pill.red{background:rgba(239,68,68,.16);color:#F87171}
+.pill.orange{background:rgba(245,158,11,.16);color:#FBBF24}
+.pill.blue{background:rgba(45,127,249,.18);color:#7FB3FF}
+.pill.purple{background:rgba(139,92,246,.18);color:#C4B5FD}
+.pill.gray{background:rgba(157,180,216,.16);color:#B9CBEA}
+.progress{height:9px;background:#0A1E42;border-radius:999px;overflow:hidden}
+.progress>div{height:100%;background:linear-gradient(90deg,var(--green),var(--teal));border-radius:999px}
+.btn{display:inline-block;background:linear-gradient(90deg,var(--blue),#1D6FE0);color:#fff;border:none;border-radius:999px;padding:10px 20px;font-weight:700;font-size:14px;cursor:pointer}
+.btn:hover{filter:brightness(1.12);text-decoration:none}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:#C7D8F5}
+.btn.small{padding:6px 14px;font-size:13px}
+.btn.danger{background:linear-gradient(90deg,#EF4444,#B91C1C)}
+input[type=text],input[type=number],input[type=date],input[type=datetime-local],input[type=password],select,textarea{background:#0A1E42;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 12px;font-size:14px;width:100%}
+label.f{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700;margin:0 0 6px}
+.field{margin-bottom:14px}
+.form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.empty{text-align:center;color:var(--muted);padding:34px 16px;font-size:14.5px}
+.empty .big{font-size:30px;margin-bottom:8px;color:#3E5F96}
+.msg{border-radius:12px;padding:13px 16px;margin-bottom:16px;font-size:14.5px;font-weight:600}
+.msg.success{background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.45);color:#86EFAC}
+.msg.error{background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.45);color:#FCA5A5}
+.identity{background:linear-gradient(120deg,#0B2149,#123A7A);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:20px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.identity .photo{width:78px;height:78px;border-radius:50%;background:linear-gradient(135deg,var(--teal),var(--blue));display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:900;color:#fff;border:3px solid rgba(255,255,255,.35)}
+.identity h2{color:#fff;font-size:23px}
+.identity .meta{color:#B9CBEA;font-size:13.5px;margin-top:3px}
+.course-card{background:linear-gradient(170deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.course-card .cover{height:96px;padding:16px;display:flex;align-items:flex-end;justify-content:space-between;color:#fff}
+.course-card .cover .init{font-size:30px;font-weight:900;opacity:.92}
+.course-card .body{padding:16px}
+.course-card h4{color:#fff;font-size:16px;margin-bottom:4px}
+.course-card .meta{color:var(--muted);font-size:13px;margin-bottom:12px}
+.tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tabs a{padding:8px 18px;border-radius:999px;border:1px solid var(--line);color:#C7D8F5;font-weight:700;font-size:13.5px}
+.tabs a.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.tt-day{display:flex;gap:12px;margin-bottom:12px;align-items:stretch}
+.tt-day .dname{flex:0 0 104px;font-weight:800;color:#fff;padding:12px 4px}
+.tt-blocks{flex:1;display:flex;gap:10px;flex-wrap:wrap}
+.tt-block{border-radius:12px;padding:12px 14px;color:#fff;min-width:190px;flex:1}
+.tt-block .time{font-size:11.5px;opacity:.88;font-weight:700}
+.tt-block .subj{font-weight:800;font-size:15px;margin:2px 0}
+.tt-block .meta{font-size:12.5px;opacity:.9}
+.quick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.quick a{background:#0A1E42;border:1px solid var(--line);border-radius:12px;padding:16px;color:var(--text);font-weight:700;font-size:14px;text-align:center}
+.quick a:hover{border-color:var(--blue);text-decoration:none}
+@media(max-width:900px){
+  .sidebar{transform:translateX(-105%)}
+  .sidebar.open{transform:none;box-shadow:0 0 60px rgba(0,0,0,.6)}
+  .main,.footer{margin-left:0}
+  .grid.kpi{grid-template-columns:repeat(2,1fr)}
+  .grid.cols2,.grid.cols3,.form-grid{grid-template-columns:1fr}
+  .search{display:none}
+  .main{padding:20px 16px 50px}
+}
+@media print{
+  .topbar,.sidebar,.footer,.no-print{display:none!important}
+  .main{margin:0;padding:0}
+  body{background:#fff;color:#111}
+  .card{border:1px solid #ccc;box-shadow:none;background:#fff}
+  td,th{color:#111}
+}
+</style>
+</head>
+<body>
+<div id="skeleton" aria-hidden="true">
+  <div class="sk" style="height:110px"></div>
+  <div class="sk" style="height:180px"></div>
+  <div class="sk" style="height:180px"></div>
+</div>
+
+<header class="topbar">
+  <button class="icon-btn" id="hamburger" aria-label="Menu">&#9776;</button>
+  <button class="icon-btn" id="appGridBtn" aria-label="All modules">&#9783;</button>
+  <a class="logo" href="/portal/{{ portal }}/dashboard/" style="text-decoration:none">
+    <span class="mark">EC</span>
+    <span>EduCore AI<small>{{ tenant_name }}</small></span>
+  </a>
+  <div class="search"><input id="menuSearch" type="text" placeholder="Search modules..." aria-label="Search modules"></div>
+  <button class="icon-btn" id="bellBtn" aria-label="Notifications">&#128276;{% if bell_count %}<span class="badge-dot">{{ bell_count }}</span>{% endif %}</button>
+  <div class="avatar" id="avatarBtn" title="{{ display_name }}">{{ initials }}</div>
+
+  <div class="app-grid" id="appGrid">
+    <h4>{{ portal_title }} — All Modules</h4>
+    <div class="tiles">
+      {% for item in menu %}
+      <a class="tile" href="{{ item.url }}"><span class="mono">{{ item.mono }}</span>{{ item.label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="dropdown" id="bellMenu">
+    <h4>Notifications</h4>
+    {% for ann in bell_items %}
+    <div class="item"><b>{{ ann.title }}</b><div class="sub">{{ ann.created_at|date:"d M Y" }}</div></div>
+    {% empty %}
+    <div class="item sub">No notifications yet.</div>
+    {% endfor %}
+  </div>
+
+  <div class="dropdown" id="avatarMenu">
+    <div class="item"><b>{{ display_name }}</b><div class="sub">{{ role_label }} · {{ tenant_name }}</div></div>
+    <a href="/change-password/">Change password</a>
+    <form method="post" action="/logout/">{% csrf_token %}<button type="submit" style="all:unset;cursor:pointer;display:block;width:100%;padding:10px;border-radius:9px;color:#FFB4B4;font-size:14px">Log out</button></form>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="portal-name">{{ portal_title }}</div>
+    <nav class="nav" id="sideNav">
+      {% for item in menu %}
+      <a href="{{ item.url }}" data-label="{{ item.label|lower }}" class="{% if item.slug == active_slug %}active{% endif %}">
+        <span class="mono">{{ item.mono }}</span>{{ item.label }}
+      </a>
+      {% endfor %}
+    </nav>
+    {% if plan_name %}
+    <div class="plan-card">
+      <div class="t">{{ plan_name }} Plan</div>
+      <div class="n">{{ tenant_name }}</div>
+      <div class="s">Your institution workspace</div>
+    </div>
+    {% endif %}
+    <form method="post" action="/logout/">{% csrf_token %}<button class="logout-btn" type="submit">Logout</button></form>
+  </aside>
+
+  <main class="main">
+    <div class="breadcrumb"><a href="/portal/{{ portal }}/dashboard/">Home</a> &rsaquo; <b>{{ page_title }}</b></div>
+    <h1 class="page">{{ page_title }}</h1>
+    {% for message in messages %}
+    <div class="msg {{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<footer class="footer">
+  <span>EduCore AI — Smarter Education. A Brighter Future.</span>
+  <span>{{ tenant_name }} · {{ today|date:"d M Y" }}</span>
+</footer>
+
+<script>
+(function(){
+  var sk=document.getElementById('skeleton');
+  window.addEventListener('load',function(){ setTimeout(function(){ sk.classList.add('hide'); },180); });
+  setTimeout(function(){ sk.classList.add('hide'); },2500);
+  var sidebar=document.getElementById('sidebar');
+  document.getElementById('hamburger').addEventListener('click',function(){ sidebar.classList.toggle('open'); });
+  function toggle(id){
+    var el=document.getElementById(id);
+    ['appGrid','bellMenu','avatarMenu'].forEach(function(x){ if(x!==id) document.getElementById(x).classList.remove('open'); });
+    el.classList.toggle('open');
+  }
+  document.getElementById('appGridBtn').addEventListener('click',function(e){ e.stopPropagation(); toggle('appGrid'); });
+  document.getElementById('bellBtn').addEventListener('click',function(e){ e.stopPropagation(); toggle('bellMenu'); });
+  document.getElementById('avatarBtn').addEventListener('click',function(e){ e.stopPropagation(); toggle('avatarMenu'); });
+  document.addEventListener('click',function(){
+    ['appGrid','bellMenu','avatarMenu'].forEach(function(x){ document.getElementById(x).classList.remove('open'); });
+  });
+  var search=document.getElementById('menuSearch');
+  if(search){ search.addEventListener('input',function(){
+    var q=search.value.toLowerCase();
+    document.querySelectorAll('#sideNav a').forEach(function(a){
+      a.style.display=(!q||a.dataset.label.indexOf(q)>-1)?'':'none';
+    });
+    if(q && window.innerWidth<=900) sidebar.classList.add('open');
+  }); }
+  if('serviceWorker' in navigator){ navigator.serviceWorker.register('/service-worker.js').catch(function(){}); }
+})();
+</script>
+</body>
+</html>

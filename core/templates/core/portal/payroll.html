@@ -1,0 +1,28 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+{% if period %}
+<div class="card no-print">
+  <h3>Payroll Period — {{ period }} <span class="pill {% if period.status == 'approved' %}green{% elif period.status == 'paid' %}blue{% else %}orange{% endif %}">{{ period.get_status_display }}</span></h3>
+  {% if can_generate or can_approve %}
+  <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="period" value="{{ period.pk }}">
+    {% if can_generate %}<button class="btn small" name="action" value="generate">Generate Payslips</button>{% endif %}
+    {% if can_approve and period.status == "draft" %}<button class="btn small ghost" name="action" value="approve">Approve Payroll</button>{% endif %}
+  </form>
+  {% endif %}
+  <button class="btn small ghost" style="float:right" onclick="window.print()">Print Payslips</button>
+</div>
+<div class="card">
+  <h3>Payslips</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Staff</th><th>Basic</th><th>Allowances</th><th>Deductions</th><th>Gross</th><th>Net Pay</th></tr>
+    {% for s in payslips %}
+    <tr><td><b style="color:#fff">{{ s.staff.full_name }}</b></td><td>PKR {{ s.basic_salary|intcomma }}</td>
+    <td>PKR {{ s.allowances_total|intcomma }}</td><td>PKR {{ s.deductions_total|intcomma }}</td>
+    <td>PKR {{ s.gross_pay|intcomma }}</td><td><b style="color:#fff">PKR {{ s.net_pay|intcomma }}</b></td></tr>
+    {% empty %}<tr><td colspan="6"><div class="empty">No payslips for this period yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% else %}
+<div class="card"><div class="empty">No payroll period has been created yet.</div></div>
+{% endif %}
+{% endblock %}

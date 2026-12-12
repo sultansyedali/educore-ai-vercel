@@ -1,0 +1,39 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+{% if can_post %}
+<div class="card no-print">
+  <h3>Publish Announcement</h3>
+  <form method="post">
+    {% csrf_token %}
+    <div class="field"><label class="f">Title</label><input type="text" name="title" required placeholder="Announcement title"></div>
+    <div class="field"><label class="f">Message</label><textarea name="body" rows="3" required placeholder="Write the announcement..."></textarea></div>
+    <div class="field"><label class="f">Audience</label>
+      <select name="audience" style="max-width:260px">
+        <option value="all">Everyone</option><option value="students">Students</option>
+        <option value="teachers">Teachers</option><option value="guardians">Guardians</option>
+      </select></div>
+    <button class="btn" type="submit">Publish</button>
+  </form>
+</div>
+{% endif %}
+<div class="grid cols2">
+  <div class="card"><h3>Announcements</h3>
+    {% for ann in announcements %}
+    <div style="border-bottom:1px solid var(--line);padding:12px 0">
+      <b style="color:#fff">{{ ann.title }}</b> <span class="pill blue">{{ ann.audience }}</span>
+      <p style="color:var(--muted);font-size:13.5px;margin-top:5px">{{ ann.body }}</p>
+      <p style="color:var(--muted);font-size:12px;margin-top:4px">{{ ann.created_at|date:"d M Y" }}</p>
+    </div>
+    {% empty %}<div class="empty">No announcements yet.</div>{% endfor %}
+  </div>
+  <div class="card"><h3>Upcoming Events</h3>
+    {% for e in events %}
+    <div style="border-bottom:1px solid var(--line);padding:12px 0">
+      <b style="color:#fff">{{ e.title }}</b>
+      <p style="color:var(--muted);font-size:13.5px;margin-top:5px">{{ e.starts_at|date:"d M Y, h:i A" }}{% if e.location %} · {{ e.location }}{% endif %}</p>
+      {% if e.description %}<p style="color:var(--muted);font-size:13.5px">{{ e.description }}</p>{% endif %}
+    </div>
+    {% empty %}<div class="empty">No upcoming events scheduled.</div>{% endfor %}
+  </div>
+</div>
+{% endblock %}
