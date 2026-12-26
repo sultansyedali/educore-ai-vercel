@@ -63,7 +63,7 @@ class Subject(TenantOwned):
     class Meta: unique_together=("tenant","code")
 class Staff(TenantOwned):
     user=models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name="staff_profiles")
-    full_name=models.CharField(max_length=120); role_type=models.CharField(max_length=20,choices=[("teacher","Teacher"),("admin","Admin"),("accountant","Accountant"),("principal","Principal"),("other","Other")],default="teacher")
+    full_name=models.CharField(max_length=120); role_type=models.CharField(max_length=20,choices=[("teacher","Teacher"),("admin","Admin"),("accountant","Accountant"),("principal","Principal"),("director","Director"),("other","Other")],default="teacher")
     email=models.EmailField(blank=True); phone=models.CharField(max_length=30,blank=True)
     def __str__(self): return self.full_name
 class Guardian(TenantOwned):
@@ -270,12 +270,16 @@ class Exam(TenantOwned):
                 obt=Decimal(mk.marks_obtained); mx=Decimal(es.max_marks)
                 pct=(obt*Decimal("100")/mx).quantize(Decimal("0.01")) if mx else Decimal("0.00")
                 band=scale.grade_for(pct); passed=obt>=Decimal(es.pass_marks)
+                if passed and band is not None and band.grade=="F":
+                    band=scale.bands.filter(grade="D").first() or band
                 if not passed: all_pass=False
                 detail.append({"subject":es.subject.name,"code":es.subject.code,"marks_obtained":str(obt),"max_marks":str(mx),"percentage":str(pct),"grade":band.grade if band else "","gpa":str(band.gpa) if band else "0.00","passed":passed})
                 total_obt+=obt; total_max+=mx
             if total_max==0: continue
             pct_total=(total_obt*Decimal("100")/total_max).quantize(Decimal("0.01"))
             band=scale.grade_for(pct_total)
+            if all_pass and band is not None and band.grade=="F":
+                band=scale.bands.filter(grade="D").first() or band
             res,_=StudentResult.objects.update_or_create(tenant=self.tenant,exam=self,student=student,defaults={"section":student.section,"total_obtained":total_obt,"total_max":total_max,"percentage":pct_total,"overall_grade":band.grade if band else "","gpa":band.gpa if band else Decimal("0.00"),"passed":all_pass,"subjects_detail":detail})
             results.append(res)
         # Rank within section for this exam (competition ranking by percentage)
@@ -500,6 +504,15 @@ class Loan(TenantOwned):
         return "issued"
     @property
     def is_overdue(self): return self.status=="overdue"
+    @property
+    def days_overdue(self):
+        end=self.return_date or timezone.localdate()
+        return max(0,(end-self.due_date).days) if self.due_date else 0
+    @property
+    def fine_due(self):
+        """Fine owed right now: stored fine once returned, accrued fine while overdue."""
+        if self.return_date: return self.fine_amount
+        return (FINE_PER_DAY*Decimal(self.days_overdue)).quantize(Decimal("0.01"))
     def clean(self):
         super().clean()
         if bool(self.student_id)==bool(self.staff_id):

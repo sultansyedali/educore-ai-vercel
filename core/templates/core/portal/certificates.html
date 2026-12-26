@@ -16,11 +16,12 @@
 <div class="card">
   <h3>Certificates <button class="btn small ghost no-print" style="float:right" onclick="window.print()">Print</button></h3>
   <div class="table-wrap"><table>
-    <tr><th>Serial</th><th>Student</th><th>Certificate</th><th>Issued</th><th>Status</th>{% if can_act %}<th class="no-print"></th>{% endif %}</tr>
+    <tr><th>Serial</th><th>Student</th><th>Certificate</th><th>Issued</th><th>Status</th><th class="no-print">Document</th>{% if can_act %}<th class="no-print"></th>{% endif %}</tr>
     {% for c in certificates %}
     <tr><td>{{ c.serial_number }}</td><td><b style="color:#fff">{{ c.student.full_name }}</b></td>
     <td>{{ c.template.name }}</td><td>{{ c.issue_date|date:"d M Y" }}</td>
     <td>{% if c.is_valid %}<span class="pill green">Valid</span>{% else %}<span class="pill red">Revoked</span>{% endif %}</td>
+    <td class="no-print"><a class="btn small" href="/portal/{{ portal }}/certificates/{{ c.pk }}/print/">Print Certificate</a></td>
     {% if can_act %}<td class="no-print">{% if c.is_valid %}
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke">
       <input type="hidden" name="certificate" value="{{ c.pk }}">

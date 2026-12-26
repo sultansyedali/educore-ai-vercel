@@ -12,11 +12,6 @@
 body{font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:linear-gradient(160deg,var(--bg) 0%,#081226 100%);color:var(--text);min-height:100vh}
 a{color:#7FB3FF;text-decoration:none}
 a:hover{text-decoration:underline}
-/* skeleton */
-#skeleton{position:fixed;inset:0;background:var(--bg);z-index:200;padding:90px 28px;transition:opacity .35s}
-#skeleton.hide{opacity:0;pointer-events:none}
-.sk{border-radius:var(--radius);background:linear-gradient(100deg,#12294F 40%,#1B3A6B 50%,#12294F 60%);background-size:200% 100%;animation:shimmer 1.2s infinite;margin-bottom:18px}
-@keyframes shimmer{to{background-position:-200% 0}}
 /* topbar */
 .topbar{position:fixed;top:0;left:0;right:0;height:64px;background:rgba(11,33,73,.96);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 18px;z-index:100}
 .icon-btn{background:transparent;border:1px solid transparent;color:var(--text);width:40px;height:40px;border-radius:10px;cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center;position:relative}
@@ -150,12 +145,6 @@ label.f{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.07
 </style>
 </head>
 <body>
-<div id="skeleton" aria-hidden="true">
-  <div class="sk" style="height:110px"></div>
-  <div class="sk" style="height:180px"></div>
-  <div class="sk" style="height:180px"></div>
-</div>
-
 <header class="topbar">
   <button class="icon-btn" id="hamburger" aria-label="Menu">&#9776;</button>
   <button class="icon-btn" id="appGridBtn" aria-label="All modules">&#9783;</button>
@@ -229,9 +218,6 @@ label.f{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.07
 
 <script>
 (function(){
-  var sk=document.getElementById('skeleton');
-  window.addEventListener('load',function(){ setTimeout(function(){ sk.classList.add('hide'); },180); });
-  setTimeout(function(){ sk.classList.add('hide'); },2500);
   var sidebar=document.getElementById('sidebar');
   document.getElementById('hamburger').addEventListener('click',function(){ sidebar.classList.toggle('open'); });
   function toggle(id){

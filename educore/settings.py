@@ -14,10 +14,18 @@ TEMPLATES = [{"BACKEND":"django.template.backends.django.DjangoTemplates","DIRS"
 WSGI_APPLICATION = "educore.wsgi.application"
 db_url = os.environ.get("DATABASE_URL","")
 if db_url.startswith("postgres"):
-    # PostgreSQL-ready config (psycopg). Parsed manually to keep deps light.
-    from urllib.parse import urlparse
+    # Permanent PostgreSQL (e.g. Neon) when DATABASE_URL is set. Parsed
+    # manually to keep deps light; SSL honoured from the URL query string.
+    from urllib.parse import urlparse, parse_qs, unquote
     u = urlparse(db_url)
-    DATABASES = {"default":{"ENGINE":"django.db.backends.postgresql","NAME":u.path.lstrip("/"),"USER":u.username,"PASSWORD":u.password,"HOST":u.hostname,"PORT":u.port or 5432}}
+    _q = parse_qs(u.query)
+    _opts = {}
+    if _q.get("sslmode"): _opts["sslmode"] = _q["sslmode"][0]
+    elif u.hostname and u.hostname not in ("localhost","127.0.0.1"): _opts["sslmode"] = "require"
+    DATABASES = {"default":{"ENGINE":"django.db.backends.postgresql","NAME":u.path.lstrip("/"),
+        "USER":unquote(u.username or ""),"PASSWORD":unquote(u.password or ""),
+        "HOST":u.hostname,"PORT":u.port or 5432,
+        "CONN_MAX_AGE":0,"OPTIONS":_opts}}  # serverless: no pooled conn held open
 else:
     DATABASES = {"default":{"ENGINE":"django.db.backends.sqlite3","NAME":BASE_DIR/"db.sqlite3"}}
 AUTH_PASSWORD_VALIDATORS = [{"NAME":"django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},{"NAME":"django.contrib.auth.password_validation.MinimumLengthValidator","OPTIONS":{"min_length":10}},{"NAME":"django.contrib.auth.password_validation.CommonPasswordValidator"},{"NAME":"django.contrib.auth.password_validation.NumericPasswordValidator"}]
@@ -27,6 +35,9 @@ STATIC_URL="static/"; DEFAULT_AUTO_FIELD="django.db.models.BigAutoField"
 # Security headers (section 11 baseline)
 SECURE_CONTENT_TYPE_NOSNIFF=True; SECURE_REFERRER_POLICY="same-origin"; X_FRAME_OPTIONS="DENY"
 SESSION_COOKIE_HTTPONLY=True; CSRF_COOKIE_HTTPONLY=False
+SESSION_COOKIE_AGE=8*60*60  # one school day
+SESSION_SAVE_EVERY_REQUEST=False
+CSRF_FAILURE_VIEW="core.views.csrf_failure"
 SESSION_COOKIE_SAMESITE="Lax"; CSRF_COOKIE_SAMESITE="Lax"
 LOGIN_URL="/login/"; LOGIN_REDIRECT_URL="/"
 if not DEBUG:
@@ -44,7 +55,10 @@ SPECTACULAR_SETTINGS={"TITLE":"EduCore AI Pilot API","DESCRIPTION":"Multi-tenant
 
 # --- Vercel deployment overrides (deploy copy only; main project untouched) ---
 if os.environ.get("EDUCORE_VERCEL"):
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": "/tmp/db.sqlite3"}}
+    if not os.environ.get("DATABASE_URL"):
+        # Fallback only until permanent PostgreSQL (Neon) is connected:
+        # ephemeral SQLite in /tmp, seeded on cold start by wsgi bootstrap.
+        DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": "/tmp/db.sqlite3"}}
     STATIC_ROOT = BASE_DIR / "staticfiles"
     _csrf_origins = os.environ.get("EDUCORE_CSRF_ORIGINS", "")
     if _csrf_origins:

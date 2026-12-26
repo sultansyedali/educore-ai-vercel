@@ -17,7 +17,8 @@
       <td><b style="color:#fff">{{ inv.student.full_name }}</b></td>
       <td>{{ inv.issue_date|date:"d M Y" }}</td>
       <td>{{ inv.due_date|date:"d M Y" }}</td>
-      <td>PKR {{ inv.total|intcomma }}</td><td>PKR {{ inv.paid|intcomma }}</td><td>PKR {{ inv.balance|intcomma }}</td>
+      <td>PKR {{ inv.total|intcomma }}</td><td>PKR {{ inv.paid|intcomma }}
+        {% for p in inv.payments.all %}<br><a class="no-print" href="/portal/{{ portal }}/payments/{{ p.pk }}/receipt/" style="font-size:12.5px">Receipt {{ p.receipt.receipt_no }}</a>{% endfor %}</td><td>PKR {{ inv.balance|intcomma }}</td>
       <td>{% if inv.status == "paid" %}<span class="pill green">Paid</span>{% elif inv.status == "partial" %}<span class="pill orange">Partial</span>{% else %}<span class="pill red">Unpaid</span>{% endif %}</td>
       {% if portal == "accountant" %}
       <td class="no-print">

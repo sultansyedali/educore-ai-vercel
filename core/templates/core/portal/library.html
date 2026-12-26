@@ -14,7 +14,7 @@
       <tr><th>Book</th><th>Borrower</th><th>Due</th><th>Status</th><th>Fine</th></tr>
       {% for l in loans %}<tr><td>{{ l.item.title }}</td><td>{{ l.borrower_name }}</td><td>{{ l.due_date|date:"d M Y" }}</td>
       <td>{% if l.status == "returned" %}<span class="pill gray">Returned</span>{% elif l.is_overdue %}<span class="pill red">Overdue</span>{% else %}<span class="pill green">Issued</span>{% endif %}</td>
-      <td>PKR {{ l.fine_amount|intcomma }}</td></tr>
+      <td>PKR {{ l.fine_due|intcomma }}{% if l.is_overdue %} <span class="sub">({{ l.days_overdue }} day(s) late)</span>{% elif l.status == "returned" and l.fine_amount %} <span class="sub">(returned {{ l.days_overdue }} day(s) late)</span>{% endif %}</td></tr>
       {% empty %}<tr><td colspan="5"><div class="empty">No loans to show.</div></td></tr>{% endfor %}
     </table></div>
   </div>

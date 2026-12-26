@@ -6,6 +6,15 @@ from core import models as m
 PW="Demo@12345"
 def user(username,email):
     u,_=User.objects.get_or_create(username=username,defaults={"email":email}); u.set_password(PW); u.save(); return u
+def seed_staff(tenant,name,role_type,email,phone,user_obj=None):
+    obj,_=m.Staff.objects.get_or_create(tenant=tenant,full_name=name,
+        defaults={"role_type":role_type,"email":email,"phone":phone,"user":user_obj})
+    changed=[]
+    for field,value in [("role_type",role_type),("email",email),("phone",phone)]:
+        if getattr(obj,field)!=value: setattr(obj,field,value); changed.append(field)
+    if user_obj is not None and obj.user_id!=user_obj.id: obj.user=user_obj; changed.append("user")
+    if changed: obj.save(update_fields=changed)
+    return obj
 class Command(BaseCommand):
     help="Seed two demo tenants (proves isolation) with demo data"
     def handle(self,*a,**k):
@@ -28,16 +37,16 @@ class Command(BaseCommand):
         grade2,_=m.GradeLevel.objects.get_or_create(tenant=t2,name="Grade 5")
         sec,_=m.Section.objects.get_or_create(tenant=t,grade=grade,name="A")
         for code,name in [("MATH","Mathematics"),("ENG","English"),("SCI","Science")]: m.Subject.objects.get_or_create(tenant=t,code=code,defaults={"name":name})
-        teacher,_=m.Staff.objects.get_or_create(tenant=t,full_name="Ayesha Khan",defaults={"role_type":"teacher","email":"teacher@demo.local","user":users["teacher"]})
-        m.Staff.objects.get_or_create(tenant=t,full_name="Bilal Ahmed",defaults={"role_type":"accountant","email":"acc@demo.local","user":users["accountant"]})
+        teacher=seed_staff(t,"Ayesha Khan","teacher","teacher@demo.local","0300-1112233",users["teacher"])
+        seed_staff(t,"Bilal Ahmed","accountant","acc@demo.local","0300-2223344",users["accountant"])
         students=[]
         for i,name in enumerate(["Ali Raza","Fatima Noor","Usman Tariq","Zainab Ali","Hassan Javed","Maryam Siddiqui","Omar Farooq","Aisha Malik","Hamza Shah","Noor Fatima"],1):
             s,_=m.Student.objects.get_or_create(tenant=t,admission_no=f"DS-{i:03d}",defaults={"full_name":name,"grade":grade,"section":sec})
             students.append(s)
             g,_=m.Guardian.objects.get_or_create(tenant=t,full_name=f"Guardian of {name}",defaults={"phone":"0300-0000000"})
             m.GuardianStudentLink.objects.get_or_create(tenant=t,guardian=g,student=s,defaults={"relation":"Father"})
-        m.Staff.objects.get_or_create(tenant=t,full_name="Dr. Sarah Ahmed",defaults={"role_type":"principal","email":"principal@demo.local","user":users["principal"]})
-        m.Staff.objects.get_or_create(tenant=t,full_name="Muhammad Aslam",defaults={"role_type":"admin","email":"director@demo.local","user":users["director"]})
+        seed_staff(t,"Dr. Sarah Ahmed","principal","principal@demo.local","0300-3334455",users["principal"])
+        seed_staff(t,"Muhammad Aslam","director","admin@demo.local","0300-4445566",users["director"])
         # Link the demo guardian login to Ali Raza's guardian record (own-child access)
         _link=m.GuardianStudentLink.objects.filter(tenant=t,student=students[0]).select_related("guardian").first()
         if _link and _link.guardian.user_id!=users["guardian"].id:
@@ -50,9 +59,17 @@ class Command(BaseCommand):
         m.FeeItem.objects.get_or_create(tenant=t,structure=fs,name="Tuition",defaults={"amount":Decimal("15000")})
         m.FeeItem.objects.get_or_create(tenant=t,structure=fs,name="Exam Fee",defaults={"amount":Decimal("2000")})
         today=timezone.localdate()
+        from datetime import timedelta as _td0
         sess,_=m.AttendanceSession.objects.get_or_create(tenant=t,grade=grade,section=sec,date=today,defaults={"taken_by":users["teacher"]})
         for i,s in enumerate(students):
-            inv,_=m.Invoice.objects.get_or_create(tenant=t,student=s,issue_date=today,defaults={"due_date":today,"currency":"PKR"})
+            if i<6: issue,due=today-_td0(days=20),today-_td0(days=5)      # paid in full
+            elif i<8: issue,due=today-_td0(days=20),today-_td0(days=5)    # part-paid, overdue
+            else: issue,due=today-_td0(days=3),today+_td0(days=7)         # unpaid, still current
+            inv=m.Invoice.objects.filter(tenant=t,student=s).order_by("id").first()
+            if inv is None:
+                inv=m.Invoice.objects.create(tenant=t,student=s,issue_date=issue,due_date=due,currency="PKR")
+            elif inv.issue_date!=issue or inv.due_date!=due:
+                inv.issue_date=issue; inv.due_date=due; inv.save(update_fields=["issue_date","due_date"])
             if not inv.lines.exists(): m.InvoiceLine.objects.create(tenant=t,invoice=inv,description="Tuition + Exam Fee",amount=Decimal("17000"))
             if i<6: m.Payment.objects.get_or_create(tenant=t,invoice=inv,defaults={"amount":Decimal("17000"),"method":"cash"})
             elif i<8: m.Payment.objects.get_or_create(tenant=t,invoice=inv,defaults={"amount":Decimal("10000"),"method":"bank"})
@@ -61,16 +78,19 @@ class Command(BaseCommand):
         # ---- Phase: Timetable ----
         room1,_=m.Room.objects.get_or_create(tenant=t,code="R-101",defaults={"name":"Classroom 101","campus":campus,"capacity":40})
         room2,_=m.Room.objects.get_or_create(tenant=t,code="R-102",defaults={"name":"Classroom 102","campus":campus,"capacity":30})
-        teacher2,_=m.Staff.objects.get_or_create(tenant=t,full_name="Imran Sheikh",defaults={"role_type":"teacher","email":"imran@demo.local"})
+        teacher2=seed_staff(t,"Imran Sheikh","teacher","imran@demo.local","0300-5556677")
         accountant=m.Staff.objects.get(tenant=t,full_name="Bilal Ahmed")
         subjects={s.code:s for s in m.Subject.objects.filter(tenant=t)}
         for wd in range(5):
             m.TeacherAvailability.objects.get_or_create(tenant=t,staff=teacher,weekday=wd,start_time="08:00",end_time="14:00")
             m.TeacherAvailability.objects.get_or_create(tenant=t,staff=teacher2,weekday=wd,start_time="08:00",end_time="14:00")
-        plan_slots=[("MATH",teacher,room1,"08:00","08:45",1),("ENG",teacher2,room2,"08:45","09:30",2),("SCI",teacher,room1,"09:45","10:30",3)]
+        base_slots=[("MATH",teacher,room1),("ENG",teacher2,room2),("SCI",teacher,room1)]
+        period_times=[("08:00","08:45"),("08:45","09:30"),("09:45","10:30")]
         for wd in range(5):
-            for code,teach,room,st,en,per in plan_slots:
-                m.TimetableSlot.objects.get_or_create(tenant=t,section=sec,weekday=wd,period_number=per,defaults={"subject":subjects[code],"teacher":teach,"room":room,"start_time":st,"end_time":en,"academic_year":yr})
+            rotated=base_slots[wd%3:]+base_slots[:wd%3]  # Mon-Fri order differs
+            for per,((code,teach,room),(st,en)) in enumerate(zip(rotated,period_times),1):
+                m.TimetableSlot.objects.update_or_create(tenant=t,section=sec,weekday=wd,period_number=per,
+                    defaults={"subject":subjects[code],"teacher":teach,"room":room,"start_time":st,"end_time":en,"academic_year":yr})
         # ---- Phase: Payroll ----
         hra,_=m.SalaryComponent.objects.get_or_create(tenant=t,name="House Rent Allowance",defaults={"component_type":"allowance","calc_type":"percent","amount":Decimal("30")})
         transport,_=m.SalaryComponent.objects.get_or_create(tenant=t,name="Transport Allowance",defaults={"component_type":"allowance","calc_type":"fixed","amount":Decimal("5000")})
@@ -84,8 +104,8 @@ class Command(BaseCommand):
         # ---- Phase 3: Exams & Results ----
         scale,_=m.GradeScale.objects.get_or_create(tenant=t,name="Standard 4.0 Scale",defaults={"is_default":True})
         scale.is_default=True; scale.save(update_fields=["is_default"])
-        for grade,lo,hi,gpa in [("A+",Decimal("90"),Decimal("100"),Decimal("4.00")),("A",Decimal("80"),Decimal("90"),Decimal("3.70")),("B",Decimal("70"),Decimal("80"),Decimal("3.00")),("C",Decimal("60"),Decimal("70"),Decimal("2.50")),("D",Decimal("50"),Decimal("60"),Decimal("2.00")),("F",Decimal("0"),Decimal("50"),Decimal("0.00"))]:
-            m.GradeBand.objects.get_or_create(tenant=t,scale=scale,grade=grade,defaults={"min_percent":lo,"max_percent":hi,"gpa":gpa})
+        for grade,lo,hi,gpa in [("A+",Decimal("90"),Decimal("100"),Decimal("4.00")),("A",Decimal("80"),Decimal("90"),Decimal("3.70")),("B",Decimal("70"),Decimal("80"),Decimal("3.00")),("C",Decimal("60"),Decimal("70"),Decimal("2.50")),("D",Decimal("40"),Decimal("60"),Decimal("2.00")),("F",Decimal("0"),Decimal("40"),Decimal("0.00"))]:
+            m.GradeBand.objects.update_or_create(tenant=t,scale=scale,grade=grade,defaults={"min_percent":lo,"max_percent":hi,"gpa":gpa})
         exam,_=m.Exam.objects.get_or_create(tenant=t,name="Mid-Term 2026",defaults={"academic_year":yr,"exam_type":"midterm","start_date":"2026-10-05","end_date":"2026-10-09","status":"draft"})
         exam_subjects={}
         for i,code in enumerate(["MATH","ENG","SCI"]):
@@ -164,6 +184,9 @@ class Command(BaseCommand):
         loan_ret,_=m.Loan.objects.get_or_create(tenant=t,item=lib_items["Science Explorer"],student=students[1],defaults={"issue_date":_date(2026,11,20),"due_date":_date(2026,11,27)})
         if loan_ret.return_date is None: loan_ret.return_book(_date(2026,11,30))  # 3 days late -> fine PKR 30.00
         loan_od,_=m.Loan.objects.get_or_create(tenant=t,item=lib_items["Urdu Adab"],student=students[2],defaults={"issue_date":today-_td(days=20),"due_date":today-_td(days=6)})  # still out, overdue
+        if loan_od.return_date is None and loan_od.due_date!=today-_td(days=6):
+            loan_od.issue_date=today-_td(days=20); loan_od.due_date=today-_td(days=6)
+            loan_od.save(update_fields=["issue_date","due_date"])
         inv_items={}
         for name,cat,threshold in [("A4 Paper Ream","Stationery",10),("Whiteboard Markers","Stationery",5),("Lab Chemicals Set","Laboratory",5)]:
             it,_=m.InventoryItem.objects.get_or_create(tenant=t,name=name,defaults={"category":cat,"unit":"pcs","low_stock_threshold":threshold})

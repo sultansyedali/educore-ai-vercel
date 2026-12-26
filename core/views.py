@@ -703,6 +703,28 @@ from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.shortcuts import redirect
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
+
+def csrf_failure(request, reason=""):
+    """Friendly CSRF page (stale login form etc.) instead of raw Django 403."""
+    from django.http import JsonResponse
+    if request.path.startswith("/api/"):
+        return JsonResponse({"detail":"Security check failed. Please refresh the page and try again."},status=403)
+    nxt = request.POST.get("next") or request.GET.get("next") or ""
+    login_url = "/login/" + (f"?next={nxt}" if nxt.startswith("/") else "")
+    return render(request,"core/csrf_failure.html",{"login_url":login_url},status=403)
+
+def page_not_found(request, exception=None):
+    """Styled 404 with a way back (handler404). API paths keep JSON."""
+    from django.http import JsonResponse
+    if request.path.startswith("/api/"):
+        return JsonResponse({"detail":"Not found."},status=404)
+    home = "/"
+    if getattr(request,"user",None) is not None and request.user.is_authenticated:
+        from .visibility import portal_home_url
+        role = get_role(request, get_tenant(request))
+        if role: home = portal_home_url(role)
+    return render(request,"core/404.html",{"home_url":home},status=404)
 
 WEB_LOGIN_MAX_FAILS=5
 WEB_LOGIN_LOCK_SECONDS=300
@@ -719,6 +741,7 @@ def _web_login_record_failure(request,username):
     try: cache.incr(key)
     except ValueError: cache.set(key,1,timeout=WEB_LOGIN_LOCK_SECONDS)
 
+@never_cache
 def web_login(request):
     """Real ERP login page (Django session auth). Generic errors only — no user enumeration."""
     nxt=request.POST.get("next") or request.GET.get("next") or ""
@@ -822,9 +845,10 @@ def _attendance_data(tenant,student=None):
     qs=m.AttendanceRecord.objects.filter(tenant=tenant)
     if student is not None: qs=qs.filter(student=student)
     total=qs.count(); attended=qs.filter(status__in=["present","late"]).count()
+    present=qs.filter(status="present").count()
     absent=qs.filter(status="absent").count(); late=qs.filter(status="late").count(); leave=qs.filter(status="leave").count()
     pct=(Decimal(attended)*Decimal("100")/Decimal(total)).quantize(Decimal("0.01")) if total else Decimal("0.00")
-    return {"records":total,"attended":attended,"absent":absent,"late":late,"leave":leave,"attendance_percent":str(pct)}
+    return {"records":total,"attended":attended,"present":present,"absent":absent,"late":late,"leave":leave,"attendance_percent":str(pct)}
 def _invoice_totals(invoices):
     total=Decimal("0.00"); collected=Decimal("0.00"); due=Decimal("0.00"); overdue_due=Decimal("0.00"); overdue_count=0
     today=timezone.localdate()
@@ -854,15 +878,24 @@ def _at_risk_rows(tenant,student=None,threshold=75):
         for inv in m.Invoice.objects.filter(tenant=tenant,student=stu).prefetch_related("lines","payments"):
             if inv.balance>0 and inv.due_date<today: overdue+=inv.balance; overdue_invoices+=1
         if overdue>0: reasons.append(f"Overdue fees of PKR {overdue} across {overdue_invoices} invoice(s)")
+        latest=m.StudentResult.objects.filter(tenant=tenant,student=stu,status="published").select_related("exam").order_by("-exam_id","-id").first()
+        if latest is not None and latest.percentage<Decimal("50"):
+            reasons.append(f"Latest result {latest.percentage}% in {latest.exam.name} needs support")
         if reasons:
             rows.append({"student_id":stu.pk,"student_name":stu.full_name,"admission_no":stu.admission_no,"attendance_percent":att["attendance_percent"],"attendance_records":att["records"],"overdue_balance":str(overdue.quantize(Decimal("0.01"))),"reasons":reasons})
     return rows
-def _ai_answer(intent,request,tenant,role):
+def _ai_answer(intent,request,tenant,role,question=""):
     own=_ai_student_scope(request,tenant,role)
     if intent=="attendance_summary":
         d=_attendance_data(tenant,own)
         scope="your" if own else "the institution's"
-        return f"{scope.capitalize()} attendance is {d['attendance_percent']}% from {d['records']} record(s): {d['attended']} attended, {d['absent']} absent, {d['late']} late and {d['leave']} on leave.",d
+        text=(f"{scope.capitalize()} attendance is {d['attendance_percent']}% from {d['records']} record(s): "
+              f"{d['present']} present, {d['late']} late, {d['absent']} absent and {d['leave']} on leave.")
+        if "improve" in (question or "").lower() or Decimal(d["attendance_percent"])<Decimal("90"):
+            text+=(" To improve it: follow up every absence with the guardian the same day, "
+                   "send a reminder before the school day starts, recognise classes with full attendance each week, "
+                   "and review students below 75% individually to find the real reason (transport, health or timetable).")
+        return text,d
     if intent=="fee_summary":
         d=_fee_data(tenant,own)
         scope="Your" if own else "The institution's"
@@ -883,7 +916,10 @@ def _ai_answer(intent,request,tenant,role):
         return f"No results are available for {exam.name}.",{"exam_id":exam.pk,"exam_name":exam.name,"results":[]}
     if intent=="at_risk":
         rows=_at_risk_rows(tenant)
-        return f"{len(rows)} active student(s) are at risk because attendance is below 75% or fees are overdue.",{"threshold_percent":75,"count":len(rows),"students":rows}
+        if not rows:
+            return "No active student is currently at risk: attendance, overdue fees and latest results all look fine.",{"threshold_percent":75,"count":0,"students":[]}
+        lines=[f"{r['student_name']} ({r['admission_no']}): " + "; ".join(r["reasons"]) for r in rows]
+        return (f"{len(rows)} active student(s) need attention. " + " | ".join(lines)),{"threshold_percent":75,"count":len(rows),"students":rows}
     if intent=="payroll_summary":
         period=m.PayrollPeriod.objects.filter(tenant=tenant).order_by("-year","-month").first()
         slips=list(m.Payslip.objects.filter(tenant=tenant,period=period).select_related("staff")) if period else []
@@ -924,7 +960,7 @@ def ai_ask(request):
     if not allowed:
         log=_ai_log(t,request.user,role,question,intent,"denied",sources,reason)
         return Response({"answer":reason,"intent":intent,"status":"denied","sources":sources,"supported_questions":AI_SUPPORTED_QUESTIONS,"query_log_id":log.pk},status=403)
-    answer,data=_ai_answer(intent,request,t,role)
+    answer,data=_ai_answer(intent,request,t,role,question)
     log=_ai_log(t,request.user,role,question,intent,"answered",sources,answer)
     return Response({"answer":answer,"intent":intent,"status":"answered","sources":sources,"data":data,"supported_questions":AI_SUPPORTED_QUESTIONS,"query_log_id":log.pk})
 

@@ -847,8 +847,8 @@ class WebAuthTests(TestCase):
         r2=self.client.get("/",follow=True)
         assert r2.status_code==200, r2.status_code
         body=r2.content.decode()
-        # Owner lands in the Director portal with the new shell (redesign, 13 Dec 2026)
-        for marker in ["sidebar","Logout","WebPlan","Web School","web_owner","Director Portal","AI Assistant","Fee Collection Summary"]:
+        # Owner lands in his own Owner portal (fix round, 27 Dec 2026)
+        for marker in ["sidebar","Logout","WebPlan","Web School","web_owner","Owner Portal","AI Assistant","Fee Collection Summary"]:
             assert marker in body, marker
         # No backend/API details may show in the UI (Ali's rule)
         assert "/api/v1/" not in body and "stub" not in body.lower()
@@ -895,8 +895,8 @@ class PortalTests(TestCase):
         assert self.client.login(username=username,password="Demo@12345"), username
     def test_each_role_lands_on_own_portal(self):
         expected={"demo_superhead":"/portal/super-head/dashboard/","demo_director":"/portal/director/dashboard/",
-                  "demo_owner":"/portal/director/dashboard/","demo_principal":"/portal/principal/dashboard/",
-                  "demo_admin":"/portal/principal/dashboard/","demo_accountant":"/portal/accountant/dashboard/",
+                  "demo_owner":"/portal/owner/dashboard/","demo_principal":"/portal/principal/dashboard/",
+                  "demo_admin":"/portal/admin/dashboard/","demo_accountant":"/portal/accountant/dashboard/",
                   "demo_teacher":"/portal/teacher/dashboard/","demo_student":"/portal/student/dashboard/",
                   "demo_guardian":"/portal/guardian/dashboard/"}
         for username,home in expected.items():
@@ -984,3 +984,166 @@ class PortalTests(TestCase):
         course=m.CourseSpace.objects.get(tenant__slug="demo-school-lahore",title__startswith="Science")
         r2=self.client.get(f"/portal/student/lms/course/{course.pk}/")
         assert r2.status_code==200 and b"Photosynthesis" in r2.content
+
+# --- Fix round (27 Dec 2026): QA defects from 25-26 Dec live testing ---
+class FixRoundTests(TestCase):
+    def setUp(self):
+        _cache.clear()
+        from django.core.management import call_command
+        call_command("seed_demo")
+        self.c=APIClient()
+        self.t=m.Tenant.objects.get(slug="demo-school-lahore")
+    def _login(self,username):
+        self.client.logout()
+        assert self.client.login(username=username,password="Demo@12345"), username
+
+    def test_owner_admin_own_portals_and_no_menu_leak(self):
+        self._login("demo_owner")
+        r=self.client.get("/portal/owner/dashboard/")
+        assert r.status_code==200 and b"Owner Portal" in r.content
+        assert self.client.get("/portal/owner/admissions/").status_code==200
+        self._login("demo_admin")
+        r=self.client.get("/portal/admin/dashboard/")
+        assert r.status_code==200 and b"Admin Portal" in r.content
+        # Accountant opening teacher portal: blocked, teacher menu must not leak
+        self._login("demo_accountant")
+        r=self.client.get("/portal/teacher/dashboard/")
+        assert r.status_code==403
+        body=r.content.decode()
+        assert "Mark Attendance" not in body and "My Classes" not in body, body[:500]
+        assert "Accountant Portal" in body
+
+    def test_director_can_approve_admission_and_sees_student_attendance_list(self):
+        self._login("demo_director")
+        r=self.client.get("/portal/director/admissions/")
+        assert r.status_code==200 and b"Approve" in r.content
+        app=m.AdmissionApplication.objects.filter(tenant=self.t,status="pending").first()
+        r2=self.client.post("/portal/director/admissions/",{"application":app.pk,"action":"approve"})
+        assert r2.status_code==302
+        app.refresh_from_db(); assert app.status=="approved"
+        r3=self.client.get("/portal/director/attendance/")
+        assert r3.status_code==200 and b"Ali Raza" in r3.content and b"Students" in r3.content
+
+    def test_grade_pass_alignment_no_f_passed(self):
+        bands={b.grade:(b.min_percent,b.max_percent) for b in m.GradeBand.objects.filter(tenant=self.t)}
+        assert bands["F"][1]==Decimal("40") and bands["D"][0]==Decimal("40"), bands
+        for res in m.StudentResult.objects.filter(tenant=self.t):
+            assert not (res.passed and res.overall_grade=="F"), (res.student.full_name,res.percentage,res.overall_grade)
+        omar=m.StudentResult.objects.get(tenant=self.t,student__full_name="Omar Farooq")
+        assert omar.passed and omar.overall_grade=="D", (omar.percentage,omar.overall_grade)
+
+    def test_seed_kpi_pattern_consistent(self):
+        from .views import _fee_data
+        fees=_fee_data(self.t)
+        # 6x17000 paid + 2x10000 part = 122000; balance 2x7000 overdue + 2x17000 current
+        assert fees["collected"]=="122000.00" and fees["balance_due"]=="48000.00", fees
+        assert fees["overdue_balance"]=="14000.00" and fees["overdue_invoices"]==2, fees
+        assert m.Staff.objects.filter(tenant=self.t).count()==5
+        assert not m.Staff.objects.filter(tenant=self.t,phone="").exists()
+        aslam=m.Staff.objects.get(tenant=self.t,full_name="Muhammad Aslam")
+        assert aslam.email=="admin@demo.local" and aslam.role_type=="director"
+        # re-seed is idempotent for invoices/staff
+        from django.core.management import call_command
+        call_command("seed_demo")
+        assert m.Invoice.objects.filter(tenant=self.t).count()==10
+        assert _fee_data(self.t)["overdue_balance"]=="14000.00"
+        # timetable differs across weekdays
+        mon=[s.subject.code for s in m.TimetableSlot.objects.filter(tenant=self.t,weekday=0).order_by("period_number")]
+        tue=[s.subject.code for s in m.TimetableSlot.objects.filter(tenant=self.t,weekday=1).order_by("period_number")]
+        assert mon!=tue, (mon,tue)
+        # library overdue fine accrued > 0
+        loan=m.Loan.objects.get(tenant=self.t,item__title="Urdu Adab")
+        assert loan.is_overdue and loan.fine_due==Decimal("60.00"), loan.fine_due
+
+    def test_ai_at_risk_names_and_attendance_counts(self):
+        self.c.force_authenticate(User.objects.get(username="demo_director"))
+        r=self.c.post("/api/v1/ai/ask/",{"question":"Which students are at risk?"},format="json")
+        assert r.status_code==200, r.data
+        answer=r.data["answer"]
+        assert "Noor Fatima" in answer and "Omar Farooq" in answer, answer
+        assert "Overdue fees" in answer or "needs support" in answer, answer
+        r2=self.c.post("/api/v1/ai/ask/",{"question":"How can I improve attendance?"},format="json")
+        d=r2.data["data"]
+        assert d["present"]+d["late"]+d["absent"]+d["leave"]==d["records"], d
+        assert "follow up" in r2.data["answer"].lower(), r2.data["answer"]
+
+    def test_student_ai_presets_exclude_at_risk_and_hostel_own_only(self):
+        self._login("demo_student")
+        r=self.client.get("/portal/student/ai/")
+        assert r.status_code==200 and b"Which students are at risk?" not in r.content
+        r2=self.client.get("/portal/student/hostel/")
+        assert r2.status_code==200 and b"Boys Hostel A" in r2.content
+        assert b"Route 1" in r2.content  # own route only (he is allocated to it)
+
+    def test_login_no_store_and_friendly_csrf_and_404(self):
+        r=self.client.get("/login/")
+        assert "no-store" in r.headers.get("Cache-Control",""), r.headers.get("Cache-Control")
+        from django.test import Client, override_settings
+        c=Client(enforce_csrf_checks=True)
+        r2=c.post("/login/",{"username":"demo_owner","password":"Demo@12345"})
+        assert r2.status_code==403 and b"Sign In Again" in r2.content, r2.status_code
+        assert b"CSRF verification failed" not in r2.content
+        self._login("demo_accountant")
+        with override_settings(DEBUG=False):
+            r3=self.client.get("/portal/accountant/results/")
+            assert r3.status_code==404 and b"Page not found" in r3.content, r3.status_code
+            assert b"Go to My Dashboard" in r3.content
+        assert _settings.SESSION_COOKIE_AGE==8*60*60
+        assert _settings.CSRF_FAILURE_VIEW=="core.views.csrf_failure"
+
+    def test_announcements_audience_label_and_no_skeleton(self):
+        self._login("demo_superhead")
+        r=self.client.get("/portal/super-head/announcements/")
+        body=r.content.decode()
+        assert "Pilotall" not in body and "Everyone" in body, body[:800]
+        assert "skeleton" not in body.lower()
+
+class PrintableDocumentTests(TestCase):
+    def setUp(self):
+        _cache.clear()
+        from django.core.management import call_command
+        call_command("seed_demo")
+        self.t=m.Tenant.objects.get(slug="demo-school-lahore")
+        self.student=m.Student.objects.get(tenant=self.t,admission_no="DS-001")  # Ali Raza, demo_student
+    def _login(self,username):
+        self.client.logout()
+        assert self.client.login(username=username,password="Demo@12345"), username
+
+    def test_student_prints_own_certificate_report_card_and_receipt(self):
+        self._login("demo_student")
+        cert=m.IssuedCertificate.objects.filter(tenant=self.t,student=self.student).first()
+        r=self.client.get(f"/portal/student/certificates/{cert.pk}/print/")
+        assert r.status_code==200 and b"Certificate of Appreciation" in r.content, r.status_code
+        assert b"Ali Raza" in r.content and b"Head of Institute" in r.content and b"@media print" in r.content
+        r2=self.client.get(f"/portal/student/results/{self.student.pk}/report-card/")
+        assert r2.status_code==200 and b"Report Card" in r2.content and b"Promoted" in r2.content, r2.status_code
+        assert b"Mathematics" in r2.content and b"Class In-charge" in r2.content
+        payment=m.Payment.objects.filter(tenant=self.t,invoice__student=self.student).first()
+        r3=self.client.get(f"/portal/student/payments/{payment.pk}/receipt/")
+        assert r3.status_code==200 and b"Parent Copy" in r3.content, r3.status_code
+        assert b"Seventeen Thousand Rupees Only" in r3.content and b"computer generated receipt" in r3.content
+        # list pages link to the documents
+        assert b"Print Certificate" in self.client.get("/portal/student/certificates/").content
+        assert b"Print Report Card" in self.client.get("/portal/student/results/").content
+        assert b"/receipt/" in self.client.get("/portal/student/fees/").content
+
+    def test_documents_scoped_to_own_student(self):
+        other=m.Student.objects.get(tenant=self.t,admission_no="DS-005")
+        self._login("demo_student")
+        assert self.client.get(f"/portal/student/results/{other.pk}/report-card/").status_code==403
+        other_payment=m.Payment.objects.filter(tenant=self.t,invoice__student=other).first()
+        assert self.client.get(f"/portal/student/payments/{other_payment.pk}/receipt/").status_code==403
+        # accountant + guardian + teacher routes work for their scope
+        self._login("demo_accountant")
+        payment=m.Payment.objects.filter(tenant=self.t,invoice__student=self.student).first()
+        assert self.client.get(f"/portal/accountant/payments/{payment.pk}/receipt/").status_code==200
+        self._login("demo_guardian")
+        assert self.client.get(f"/portal/guardian/results/{self.student.pk}/report-card/").status_code==200
+        self._login("demo_teacher")
+        assert self.client.get(f"/portal/teacher/results/{self.student.pk}/report-card/").status_code==200
+
+    def test_amount_in_words(self):
+        from .portal_views import _amount_in_words
+        assert _amount_in_words(Decimal("17000"))=="Seventeen Thousand Rupees Only"
+        assert _amount_in_words(Decimal("122000"))=="One Lakh Twenty Two Thousand Rupees Only"
+        assert _amount_in_words(Decimal("0"))=="Zero Rupees Only"

@@ -60,7 +60,11 @@ def _shell(request, portal, slug, title):
 
 
 def _forbidden(request, portal, slug):
-    ctx = _shell(request, portal, slug, "Access Restricted")
+    # Always render inside the visitor's own portal so another portal's
+    # menu/title never leaks on the Access Restricted page.
+    role = get_role(request, get_tenant(request))
+    own_portal = vis.portal_for_role(role) if role else portal
+    ctx = _shell(request, own_portal, slug, "Access Restricted")
     return render(request, "core/portal/forbidden.html", ctx, status=403)
 
 
@@ -270,7 +274,8 @@ def dash_super(request, portal, tenant, role):
 DASHBOARDS = {
     "student": dash_student, "guardian": dash_guardian, "teacher": dash_teacher,
     "accountant": dash_accountant, "principal": dash_management,
-    "director": dash_management, "super-head": dash_super,
+    "director": dash_management, "owner": dash_management,
+    "admin": dash_management, "super-head": dash_super,
 }
 
 
@@ -353,7 +358,16 @@ def page_attendance(request, portal, tenant, role):
         pct = round(records.filter(status__in=["present", "late"]).count() * 100 / records.count(), 1) if records.exists() else 0
         rows.append({"section": sec, "students": m.Student.objects.filter(tenant=tenant, section=sec, status="active").count(),
                      "attendance": pct, "records": records.count()})
-    ctx.update({"rows": rows})
+    student_rows = []
+    stu_qs = m.Student.objects.filter(tenant=tenant, status="active").select_related("grade", "section", "section__grade").order_by("full_name")
+    if role == "teacher":
+        stu_qs = stu_qs.filter(section_id__in=teacher_section_ids(request, tenant))
+    today_status = {r.student_id: r.status for r in m.AttendanceRecord.objects.filter(
+        tenant=tenant, session__date=timezone.localdate())}
+    for stu in stu_qs:
+        student_rows.append({"student": stu, "attendance": _attendance_data(tenant, stu),
+                             "today_status": today_status.get(stu.pk, "not marked")})
+    ctx.update({"rows": rows, "student_rows": student_rows})
     return render(request, "core/portal/attendance_overview.html", ctx)
 
 
@@ -816,7 +830,7 @@ def page_hostel(request, portal, tenant, role):
     room_alloc = m.RoomAllocation.objects.filter(tenant=tenant, student=stu, check_out__isnull=True).select_related("room", "room__hostel").first() if stu else None
     transport = m.TransportAllocation.objects.filter(tenant=tenant, student=stu).select_related("route", "vehicle").first() if stu else None
     ctx.update({"room_alloc": room_alloc, "transport": transport,
-                "routes": list(m.TransportRoute.objects.filter(tenant=tenant).prefetch_related("stops"))})
+                "my_stops": list(transport.route.stops.all()) if transport else []})
     return render(request, "core/portal/hostel.html", ctx)
 
 
@@ -870,7 +884,11 @@ def page_announcements(request, portal, tenant, role):
             messages.error(request, "Title and message are both required.")
         return redirect(f"/portal/{portal}/announcements/")
     ctx = _shell(request, portal, "announcements", "Announcements")
-    ctx.update({"announcements": recent_announcements(tenant, 30),
+    anns = recent_announcements(tenant, 30)
+    labels = {"all": "Everyone", "students": "Students", "teachers": "Teachers", "guardians": "Guardians"}
+    for ann in anns:
+        ann.audience_label = labels.get((ann.audience or "all").lower(), (ann.audience or "Everyone").title())
+    ctx.update({"announcements": anns,
                 "events": upcoming_events(tenant),
                 "can_post": vis.can_use(role, "announcements")})
     return render(request, "core/portal/announcements.html", ctx)
@@ -895,11 +913,13 @@ def page_ai(request, portal, tenant, role):
                     _ai_log(tenant, request.user, role, question, intent, "denied",
                             AI_INTENT_SOURCES.get(intent, []), answer)
                 else:
-                    answer, _data = _ai_answer(intent, request, tenant, role)
+                    answer, _data = _ai_answer(intent, request, tenant, role, question)
                     _ai_log(tenant, request.user, role, question, intent, "answered",
                             AI_INTENT_SOURCES.get(intent, []), answer)
+    suggested = [q for q in AI_SUPPORTED_QUESTIONS
+                 if _ai_permission(_ai_classify_question(q), role)[0]]
     ctx.update({"answer": answer, "question": question,
-                "suggested": AI_SUPPORTED_QUESTIONS})
+                "suggested": suggested})
     return render(request, "core/portal/ai.html", ctx)
 
 
@@ -1017,3 +1037,123 @@ def change_password(request):
     ctx = _shell(request, portal, "dashboard", "Change Password")
     ctx.update({"form": form})
     return render(request, "core/portal/change_password.html", ctx)
+
+
+# ---------------- printable documents (certificate / report card / receipt) ----------------
+
+def _amount_in_words(amount):
+    """PKR amount in English words (lakh/crore aware enough for school fees)."""
+    ones = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten",
+            "Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"]
+    tens = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"]
+    def below1000(n):
+        parts = []
+        if n >= 100:
+            parts.append(ones[n // 100] + " Hundred"); n %= 100
+        if n >= 20:
+            parts.append(tens[n // 10] + ((" " + ones[n % 10]) if n % 10 else ""))
+        elif n:
+            parts.append(ones[n])
+        return " ".join(parts)
+    n = int(Decimal(amount).quantize(Decimal("1")))
+    if n == 0:
+        return "Zero Rupees Only"
+    parts = []
+    for value, label in [(10_000_000, "Crore"), (100_000, "Lakh"), (1_000, "Thousand")]:
+        if n >= value:
+            parts.append(below1000(n // value) + " " + label); n %= value
+    if n:
+        parts.append(below1000(n))
+    return " ".join(parts) + " Rupees Only"
+
+
+def _staff_name(tenant, role_type):
+    staff = m.Staff.objects.filter(tenant=tenant, role_type=role_type).order_by("id").first()
+    return staff.full_name if staff else ""
+
+
+def _doc_scope_student(request, tenant, role, student):
+    """True if this role may view documents for this student."""
+    if role == "student":
+        own = own_student(request, tenant)
+        return own is not None and own.pk == student.pk
+    if role == "guardian":
+        return guardian_children(request, tenant).filter(pk=student.pk).exists()
+    if role == "teacher":
+        return student.section_id in teacher_section_ids(request, tenant)
+    return True
+
+
+@login_required
+def print_certificate(request, portal, cert_id):
+    tenant, role, err = _guard(request, portal, "certificates")
+    if err:
+        return err
+    cert = get_object_or_404(
+        m.IssuedCertificate.objects.select_related("template", "student", "student__grade", "student__section"),
+        pk=cert_id, tenant=tenant)
+    if not _doc_scope_student(request, tenant, role, cert.student):
+        return _forbidden(request, portal, "certificates")
+    body = (cert.template.body_template or "").replace("{student_name}", cert.student.full_name) \
+        .replace("{serial_number}", cert.serial_number)
+    return render(request, "core/portal/print_certificate.html", {
+        "tenant": tenant, "cert": cert, "student": cert.student, "body": body,
+        "head_name": _staff_name(tenant, "director"), "principal_name": _staff_name(tenant, "principal"),
+        "portal": portal})
+
+
+@login_required
+def print_report_card(request, portal, student_id):
+    tenant, role, err = _guard(request, portal, "results")
+    if err:
+        return err
+    student = get_object_or_404(
+        m.Student.objects.select_related("grade", "section", "section__grade"),
+        pk=student_id, tenant=tenant)
+    if not _doc_scope_student(request, tenant, role, student):
+        return _forbidden(request, portal, "results")
+    results = m.StudentResult.objects.filter(tenant=tenant, student=student).select_related("exam")
+    if role in ("student", "guardian"):
+        results = results.filter(status="published")
+    result = results.order_by("-exam_id", "-id").first()
+    guardian_link = m.GuardianStudentLink.objects.filter(tenant=tenant, student=student) \
+        .select_related("guardian").order_by("id").first()
+    year = m.AcademicYear.objects.filter(tenant=tenant, is_current=True).first()
+    remarks = "Promoted to the next class. Keep up the good work." if (result and result.passed) \
+        else "Needs improvement. Please meet the class in-charge to discuss a support plan."
+    return render(request, "core/portal/print_report_card.html", {
+        "tenant": tenant, "student": student, "result": result,
+        "guardian_name": guardian_link.guardian.full_name if guardian_link else "",
+        "session": year.name if year else "",
+        "remarks": remarks,
+        "class_incharge": _staff_name(tenant, "teacher"),
+        "principal_name": _staff_name(tenant, "principal"),
+        "portal": portal})
+
+
+@login_required
+def print_receipt(request, portal, payment_id):
+    slug = "invoices" if portal == "accountant" else "fees"
+    tenant, role, err = _guard(request, portal, slug)
+    if err:
+        return err
+    payment = get_object_or_404(
+        m.Payment.objects.select_related("invoice", "invoice__student", "invoice__student__grade",
+                                         "invoice__student__section", "receipt")
+        .prefetch_related("invoice__lines"),
+        pk=payment_id, tenant=tenant)
+    student = payment.invoice.student
+    if not _doc_scope_student(request, tenant, role, student):
+        return _forbidden(request, portal, slug)
+    remaining = payment.amount
+    rows = []
+    for line in payment.invoice.lines.all():
+        paid_here = min(line.amount, remaining) if remaining > 0 else Decimal("0.00")
+        remaining -= paid_here
+        rows.append({"description": line.description, "due": line.amount,
+                     "concession": Decimal("0.00"), "paid": paid_here})
+    year = m.AcademicYear.objects.filter(tenant=tenant, is_current=True).first()
+    return render(request, "core/portal/print_receipt.html", {
+        "tenant": tenant, "payment": payment, "invoice": payment.invoice,
+        "student": student, "rows": rows, "session": year.name if year else "",
+        "amount_words": _amount_in_words(payment.amount), "portal": portal})

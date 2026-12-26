@@ -20,7 +20,7 @@
   <div class="card"><h3>Announcements</h3>
     {% for ann in announcements %}
     <div style="border-bottom:1px solid var(--line);padding:12px 0">
-      <b style="color:#fff">{{ ann.title }}</b> <span class="pill blue">{{ ann.audience }}</span>
+      <b style="color:#fff">{{ ann.title }}</b> <span class="pill blue" style="margin-left:8px">{{ ann.audience_label }}</span>
       <p style="color:var(--muted);font-size:13.5px;margin-top:5px">{{ ann.body }}</p>
       <p style="color:var(--muted);font-size:12px;margin-top:4px">{{ ann.created_at|date:"d M Y" }}</p>
     </div>

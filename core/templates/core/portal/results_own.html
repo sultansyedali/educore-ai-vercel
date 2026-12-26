@@ -3,7 +3,7 @@
 {% for card in cards %}
 <div class="card">
   <h3>{{ card.student.full_name }} <span class="sub">— {{ card.student.grade.name }} {{ card.student.section.name }}</span>
-  <button class="btn small ghost no-print" style="float:right" onclick="window.print()">Print Result Card</button></h3>
+  <a class="btn small no-print" style="float:right" href="/portal/{{ portal }}/results/{{ card.student.pk }}/report-card/">Print Report Card</a></h3>
   {% for r in card.results %}
   <p style="margin:14px 0 8px"><b style="color:#fff">{{ r.exam.name }}</b>
     <span class="pill blue">{{ r.percentage }}%</span> <span class="pill purple">Grade {{ r.overall_grade }}</span>

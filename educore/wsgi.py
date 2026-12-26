@@ -37,5 +37,8 @@ def _bootstrap_demo_db():
         pass
 
 
-if os.environ.get("EDUCORE_VERCEL"):
+# Bootstrap (migrate+seed into ephemeral /tmp SQLite) runs ONLY while no
+# permanent DATABASE_URL is configured. With PostgreSQL connected, data is
+# permanent and must never be re-seeded on cold start.
+if os.environ.get("EDUCORE_VERCEL") and not os.environ.get("DATABASE_URL"):
     _bootstrap_demo_db()

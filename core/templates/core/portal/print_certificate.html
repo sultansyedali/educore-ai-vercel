@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Certificate — {{ student.full_name }} — {{ tenant.name }}</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Georgia,"Times New Roman",serif;background:#e8e2d4;color:#3a2f16;padding:28px}
+.toolbar{max-width:1020px;margin:0 auto 16px;display:flex;gap:10px;justify-content:flex-end;font-family:"Segoe UI",Arial,sans-serif}
+.toolbar a,.toolbar button{background:#0B2149;color:#fff;border:0;border-radius:999px;padding:10px 20px;font-weight:700;cursor:pointer;text-decoration:none;font-size:14px}
+.cert{max-width:1020px;margin:0 auto;background:linear-gradient(160deg,#fffdf4,#fdf6dd);border:3px solid #b8860b;outline:1px solid #d9b64a;outline-offset:-14px;padding:64px 72px 52px;text-align:center;box-shadow:0 18px 50px rgba(60,45,5,.25)}
+.school{font-size:30px;font-weight:800;letter-spacing:.04em;color:#6d5205;text-transform:uppercase}
+.tag{font-family:"Segoe UI",Arial,sans-serif;font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:#9a7b24;margin-top:6px}
+.rule{width:220px;height:3px;background:linear-gradient(90deg,transparent,#b8860b,transparent);margin:26px auto}
+h1{font-size:42px;color:#8a6508;letter-spacing:.02em}
+.presented{font-style:italic;color:#6b5a2a;margin:22px 0 8px;font-size:17px}
+.name{font-size:44px;font-weight:800;color:#2e2408;border-bottom:2px solid #d9b64a;display:inline-block;padding:0 34px 8px}
+.detail{margin:22px auto 0;max-width:720px;font-size:17px;line-height:1.65;color:#4a3d1c}
+.meta{font-family:"Segoe UI",Arial,sans-serif;font-size:13px;color:#8a7648;margin-top:20px}
+.sigs{display:flex;justify-content:space-between;align-items:flex-end;margin-top:64px;gap:30px}
+.sig{flex:1;font-family:"Segoe UI",Arial,sans-serif}
+.sig .line{border-top:1.5px solid #8a6508;padding-top:8px;font-weight:700;color:#3a2f16}
+.sig .who{font-size:13px;color:#8a7648;margin-top:2px}
+.seal{width:118px;height:118px;border:3px double #b8860b;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#8a6508;font-family:"Segoe UI",Arial,sans-serif;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;background:radial-gradient(circle,#fff8dc,#f7e7ae)}
+@media print{
+  body{background:#fff;padding:0}
+  .toolbar{display:none!important}
+  .cert{box-shadow:none;max-width:none}
+  @page{size:A4 landscape;margin:10mm}
+}
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <a href="/portal/{{ portal }}/certificates/">Back</a>
+  <button onclick="window.print()">Print Certificate</button>
+</div>
+<main class="cert">
+  <div class="school">{{ tenant.name }}</div>
+  <div class="tag">EduCore AI · Certificate of Appreciation</div>
+  <div class="rule"></div>
+  <h1>Certificate of Appreciation</h1>
+  <p class="presented">This certificate is proudly presented to</p>
+  <div class="name">{{ student.full_name }}</div>
+  <p class="detail">
+    {% if body %}{{ body }}{% else %}In recognition of outstanding performance and dedication
+    at {{ tenant.name }}{% if student.grade %} — {{ student.grade.name }}{% if student.section %} {{ student.section.name }}{% endif %}{% endif %}.{% endif %}
+  </p>
+  <p class="meta">Serial No: {{ cert.serial_number }} · Issued: {{ cert.issue_date|date:"d M Y" }} · Admission No: {{ student.admission_no }}</p>
+  <div class="sigs">
+    <div class="sig"><div class="line">{{ head_name|default:"Head of Institute" }}</div><div class="who">Head of Institute</div></div>
+    <div class="seal"><span>School</span><span>Seal</span></div>
+    <div class="sig"><div class="line">{{ principal_name|default:"Principal" }}</div><div class="who">Principal</div></div>
+  </div>
+</main>
+</body>
+</html>
