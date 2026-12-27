@@ -19,9 +19,18 @@ if db_url.startswith("postgres"):
     from urllib.parse import urlparse, parse_qs, unquote
     u = urlparse(db_url)
     _q = parse_qs(u.query)
-    _opts = {}
-    if _q.get("sslmode"): _opts["sslmode"] = _q["sslmode"][0]
-    elif u.hostname and u.hostname not in ("localhost","127.0.0.1"): _opts["sslmode"] = "require"
+    # Sirf woh query params aage bhejo jo psycopg/libpq samajhta hai.
+    # Neon pooled string mein sslmode=require aur channel_binding=require
+    # hota hai; psycopg 3 dono support karta hai (verify kiya gaya).
+    # Na-maloom params (masalan pgbouncer=true) chhor do, warna psycopg
+    # connection par error dega.
+    _opts = {k: _q[k][0] for k in
+             ("sslmode", "channel_binding", "connect_timeout",
+              "application_name", "sslrootcert", "sslcert", "sslkey",
+              "target_session_attrs")
+             if _q.get(k)}
+    if "sslmode" not in _opts and u.hostname and u.hostname not in ("localhost","127.0.0.1"):
+        _opts["sslmode"] = "require"
     DATABASES = {"default":{"ENGINE":"django.db.backends.postgresql","NAME":u.path.lstrip("/"),
         "USER":unquote(u.username or ""),"PASSWORD":unquote(u.password or ""),
         "HOST":u.hostname,"PORT":u.port or 5432,

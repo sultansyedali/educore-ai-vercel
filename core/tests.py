@@ -1527,3 +1527,47 @@ class RoleMergeSubscriptionTests(TestCase):
         self._login("demo_superhead")
         r = self.client.get("/portal/super-head/subscriptions/")
         assert r.status_code == 200 and b"25,000" in r.content
+
+class BootstrapTests(TestCase):
+    """Neon shift: migrate hamesha, seed sirf khaali DB par ek dafa."""
+    def _run(self, marker):
+        from unittest.mock import patch
+        from . import bootstrap
+        with patch.object(bootstrap, "call_command") as mock_cmd:
+            result = bootstrap.ensure_database(marker_path=marker)
+        calls = [c.args[0] for c in mock_cmd.call_args_list]
+        return result, calls
+
+    def test_empty_db_migrates_and_seeds_once(self):
+        import os, tempfile
+        from django.contrib.auth.models import Group
+        from .bootstrap import SENTINEL_GROUP
+        marker = os.path.join(tempfile.mkdtemp(), "marker")
+        # Khaali DB: migrate + seed, sentinel ban gaya
+        result, calls = self._run(marker)
+        assert calls == ["migrate", "seed_demo"], calls
+        assert result["seeded"] is True
+        assert Group.objects.filter(name=SENTINEL_GROUP).exists()
+        # Nayi instance (marker nahi) lekin DB bhari hai: sirf migrate,
+        # seed dobara nahi — permanent data reset nahi hoga
+        os.remove(marker)
+        result, calls = self._run(marker)
+        assert calls == ["migrate"], calls
+        assert result["seeded"] is False
+
+    def test_existing_data_without_sentinel_is_not_reseeded(self):
+        import os, tempfile
+        plan = m.Plan.objects.create(name="P", max_students=10, max_staff=5)
+        m.Tenant.objects.create(name="Asal School", slug="asal", plan=plan)
+        User.objects.create_user("asal_admin", password="x" * 12)
+        marker = os.path.join(tempfile.mkdtemp(), "marker")
+        result, calls = self._run(marker)
+        assert calls == ["migrate"], calls
+        assert result["seeded"] is False
+
+    def test_marker_skips_everything(self):
+        import os, tempfile
+        marker = os.path.join(tempfile.mkdtemp(), "marker")
+        open(marker, "w").write("ok")
+        result, calls = self._run(marker)
+        assert calls == [] and result["skipped"] is True
