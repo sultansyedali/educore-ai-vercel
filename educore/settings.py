@@ -8,7 +8,7 @@ SECRET_KEY = os.environ.get("EDUCORE_SECRET_KEY") or os.environ.get("DJANGO_SECR
 DEBUG = (os.environ.get("EDUCORE_DEBUG") or os.environ.get("DJANGO_DEBUG","1")) == "1"
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS","127.0.0.1,localhost,testserver").split(",")
 INSTALLED_APPS = ["django.contrib.admin","django.contrib.auth","django.contrib.contenttypes","django.contrib.sessions","django.contrib.messages","django.contrib.staticfiles","django.contrib.humanize","rest_framework","drf_spectacular","core"]
-MIDDLEWARE = ["core.middleware.LegacyPortalRedirectMiddleware","django.middleware.security.SecurityMiddleware","django.contrib.sessions.middleware.SessionMiddleware","django.middleware.common.CommonMiddleware","django.middleware.csrf.CsrfViewMiddleware","django.contrib.auth.middleware.AuthenticationMiddleware","django.contrib.messages.middleware.MessageMiddleware","django.middleware.clickjacking.XFrameOptionsMiddleware"]
+MIDDLEWARE = ["core.middleware.BootstrapMiddleware","core.middleware.LegacyPortalRedirectMiddleware","django.middleware.security.SecurityMiddleware","django.contrib.sessions.middleware.SessionMiddleware","django.middleware.common.CommonMiddleware","django.middleware.csrf.CsrfViewMiddleware","django.contrib.auth.middleware.AuthenticationMiddleware","django.contrib.messages.middleware.MessageMiddleware","django.middleware.clickjacking.XFrameOptionsMiddleware"]
 ROOT_URLCONF = "educore.urls"
 TEMPLATES = [{"BACKEND":"django.template.backends.django.DjangoTemplates","DIRS":[],"APP_DIRS":True,"OPTIONS":{"context_processors":["django.template.context_processors.request","django.contrib.auth.context_processors.auth","django.contrib.messages.context_processors.messages"]}}]
 WSGI_APPLICATION = "educore.wsgi.application"
@@ -29,6 +29,7 @@ if db_url.startswith("postgres"):
               "application_name", "sslrootcert", "sslcert", "sslkey",
               "target_session_attrs")
              if _q.get(k)}
+    _opts["prepare_threshold"] = None  # PgBouncer transaction pooling par prepared statements toot-te hain
     if "sslmode" not in _opts and u.hostname and u.hostname not in ("localhost","127.0.0.1"):
         _opts["sslmode"] = "require"
     DATABASES = {"default":{"ENGINE":"django.db.backends.postgresql","NAME":u.path.lstrip("/"),
@@ -72,7 +73,7 @@ EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "EduCore AI <no-reply@educore.local>")
 
 # --- Vercel deployment overrides (deploy copy only; main project untouched) ---
-if os.environ.get("EDUCORE_VERCEL"):
+if os.environ.get("EDUCORE_VERCEL") or os.environ.get("VERCEL"):
     if not os.environ.get("DATABASE_URL"):
         # Fallback only until permanent PostgreSQL (Neon) is connected:
         # ephemeral SQLite in /tmp, seeded on cold start by wsgi bootstrap.

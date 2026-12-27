@@ -1571,3 +1571,45 @@ class BootstrapTests(TestCase):
         open(marker, "w").write("ok")
         result, calls = self._run(marker)
         assert calls == [] and result["skipped"] is True
+
+    def test_failure_is_logged_raised_and_marker_not_written(self):
+        # 27 Dec live 500: failure khamoshi se nigal liya gaya tha.
+        # Ab asal wajah log ho, exception uthay, marker na bane.
+        import contextlib, io, os, tempfile
+        from unittest.mock import patch
+        from . import bootstrap
+        marker = os.path.join(tempfile.mkdtemp(), "marker")
+        stderr = io.StringIO()
+        with patch.object(bootstrap, "call_command",
+                          side_effect=RuntimeError("boom-migrate")), \
+                patch.object(bootstrap.time, "sleep", lambda s: None), \
+                contextlib.redirect_stderr(stderr):
+            with self.assertRaises(RuntimeError):
+                bootstrap.ensure_database(marker_path=marker)
+        assert not os.path.exists(marker)
+        log = stderr.getvalue()
+        assert "boom-migrate" in log and "FAILED" in log, log
+
+    def test_middleware_retries_bootstrap_on_first_request(self):
+        import os
+        from unittest.mock import patch
+        from django.test import RequestFactory
+        from .middleware import BootstrapMiddleware
+        BootstrapMiddleware._last_attempt = 0.0
+        calls = []
+        mw = BootstrapMiddleware(lambda request: "response")
+        request = RequestFactory().get("/login/")
+        with patch.dict(os.environ, {"EDUCORE_VERCEL": "1"}), \
+                patch("core.bootstrap.ensure_database",
+                      side_effect=lambda: calls.append(1)), \
+                patch("core.bootstrap.MARKER_PATH", "/tmp/no-such-marker-xyz"):
+            assert mw(request) == "response"
+        assert calls == [1]
+        # Marker maujood ho to bootstrap nahi chalta
+        BootstrapMiddleware._last_attempt = 0.0
+        with patch.dict(os.environ, {"EDUCORE_VERCEL": "1"}), \
+                patch("core.bootstrap.ensure_database",
+                      side_effect=lambda: calls.append(1)), \
+                patch("core.bootstrap.MARKER_PATH", __file__):
+            assert mw(request) == "response"
+        assert calls == [1]

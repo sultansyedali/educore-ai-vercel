@@ -22,11 +22,23 @@ def _bootstrap_db():
 
         ensure_database()
     except Exception:
-        # Bootstrap failure par poori function import par na giray;
-        # app DB errors per-request dikha degi. Marker nahi bana, is liye
-        # agli cold start par dobara koshish hogi.
-        pass
+        # Bootstrap failure par poori function import par na giray,
+        # LEKIN khamoshi se bhi na niglo: asal wajah traceback ke saath
+        # Vercel runtime log mein jaye. Marker nahi bana, is liye
+        # middleware pehli request par dobara koshish karega.
+        import sys
+        import traceback
+
+        print(
+            "[educore-bootstrap] import-time bootstrap FAILED",
+            file=sys.stderr,
+            flush=True,
+        )
+        traceback.print_exc()
 
 
-if os.environ.get("EDUCORE_VERCEL"):
+# EDUCORE_VERCEL dashboard env hai; VERCEL Vercel khud har deployment
+# mein lagata hai. Dono mein se koi bhi ho to bootstrap chalao, taake
+# env var bhoolne par site khaali DB par 500 na de.
+if os.environ.get("EDUCORE_VERCEL") or os.environ.get("VERCEL"):
     _bootstrap_db()
