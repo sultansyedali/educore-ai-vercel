@@ -1,5 +1,20 @@
 {% extends "core/portal/base.html" %}{% load humanize %}
 {% block content %}
+{% if subscription_alerts %}
+<div class="card" style="border-color:rgba(239,68,68,.55)">
+  <h3>Subscription Alerts <span class="sub">— in par tawajjo dein</span></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Institution</th><th>Plan</th><th>End Date</th><th>Days Left</th><th>Amount</th><th>Status</th><th></th></tr>
+    {% for sub in subscription_alerts %}
+    <tr><td><b style="color:#fff">{{ sub.tenant.name }}</b></td><td>{{ sub.plan_name }}</td>
+    <td>{{ sub.end_date|date:"d M Y" }}</td><td>{{ sub.days_remaining }}</td>
+    <td>{{ sub.currency }} {{ sub.amount|intcomma }}</td>
+    <td>{% if sub.status == "expired" %}<span class="pill red">Expired</span>{% else %}<span class="pill orange">Expiring Soon</span>{% endif %}</td>
+    <td><a class="btn small" href="/portal/{{ portal }}/subscriptions/">Open Subscriptions</a></td></tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
 <div class="grid kpi">
   <div class="kpi-card grad-blue"><div class="label">Institutions</div><div class="value">{{ institutions|length }}</div><div class="hint">on the platform</div></div>
   <div class="kpi-card grad-teal"><div class="label">Total Students</div><div class="value">{{ total_students }}</div><div class="hint">across all institutions</div></div>
@@ -12,7 +27,7 @@
     <tr><th>Institution</th><th>Plan</th><th>Subscription</th><th>Students</th><th>Staff</th><th>Collected</th><th>Dues</th></tr>
     {% for row in institutions %}
     <tr><td><b style="color:#fff">{{ row.tenant.name }}</b></td><td>{{ row.tenant.plan.name }}</td>
-    <td>{% if row.tenant.subscription_status == "active" %}<span class="pill green">Active</span>{% elif row.tenant.subscription_status == "trial" %}<span class="pill orange">Trial</span>{% else %}<span class="pill red">{{ row.tenant.get_subscription_status_display }}</span>{% endif %}</td>
+    <td>{% if row.subscription %}{% if row.subscription.status == "active" %}<span class="pill green">Active</span>{% elif row.subscription.status == "expiring_soon" %}<span class="pill orange">Expiring Soon</span>{% else %}<span class="pill red">Expired</span>{% endif %}<div style="color:var(--muted);font-size:12px">till {{ row.subscription.end_date|date:"d M Y" }} · {{ row.subscription.days_remaining }} days</div>{% else %}<span class="pill gray">No subscription</span>{% endif %}</td>
     <td>{{ row.students }}</td><td>{{ row.staff }}</td><td>PKR {{ row.fees.collected|intcomma }}</td><td>PKR {{ row.fees.balance_due|intcomma }}</td></tr>
     {% empty %}<tr><td colspan="7"><div class="empty">No institutions yet.</div></td></tr>{% endfor %}
   </table></div>

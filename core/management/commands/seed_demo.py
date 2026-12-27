@@ -22,15 +22,32 @@ class Command(BaseCommand):
         plan2,_=m.Plan.objects.get_or_create(name="Starter",defaults={"max_students":100,"max_staff":20,"price_monthly":Decimal("10000")})
         t,_=m.Tenant.objects.get_or_create(slug="demo-school-lahore",defaults={"name":"Demo School Lahore","plan":plan,"subscription_status":"active"})
         t2,_=m.Tenant.objects.get_or_create(slug="demo-academy-karachi",defaults={"name":"Demo Academy Karachi","plan":plan2,"subscription_status":"trial"})
-        users={r:user(f"demo_{r}",f"{r}@demo.local") for r in ["owner","admin","teacher","accountant","principal","student","director","superhead","guardian"]}
-        # The institution Owner also gets Django-admin access so /admin/ is not a dead end in the demo.
-        # All other demo users stay non-staff on purpose.
-        _owner=users["owner"]; _owner.is_staff=True; _owner.is_superuser=True; _owner.save()
+        # Ali ka faisla (27 Dec 2026): Owner/Principal/Admin ek hi banda ->
+        # ek hi demo_admin login. Director khatam. Super Head = Ali.
+        users={r:user(f"demo_{r}",f"{r}@demo.local") for r in ["admin","teacher","accountant","student","superhead","guardian"]}
+        # Purane demo logins band karo (purani DB mein hon to deactivate).
+        for old_name in ["demo_owner","demo_principal","demo_director"]:
+            old=User.objects.filter(username=old_name).first()
+            if old is not None:
+                old.is_active=False; old.is_staff=False; old.is_superuser=False; old.save()
+                m.Membership.objects.filter(user=old).delete()
+        # Admin ko Django-admin access taake /admin/ demo mein dead end na ho.
+        _admin=users["admin"]; _admin.is_staff=True; _admin.is_superuser=True; _admin.save()
+        # Purani visibility settings (director/owner/principal) saaf karo.
+        m.RoleVisibility.objects.filter(role__in=["director","owner","principal"]).delete()
+        # Purani memberships/staff records Admin mein badal do.
+        m.Membership.objects.filter(role__in=["director","owner","principal"]).update(role="admin")
+        m.Staff.objects.filter(role_type__in=["director","principal"]).update(role_type="admin")
         role_map={"superhead":"super_head"}
         for role,u in users.items():
             mem,_=m.Membership.objects.get_or_create(user=u,tenant=t,defaults={"role":role_map.get(role,role)})
             if mem.role!=role_map.get(role,role): mem.role=role_map.get(role,role); mem.save(update_fields=["role"])
-        other=user("academy_owner","owner2@demo.local"); m.Membership.objects.get_or_create(user=other,tenant=t2,defaults={"role":"owner"})
+        _old_academy=User.objects.filter(username="academy_owner").first()
+        if _old_academy is not None and not User.objects.filter(username="academy_admin").exists():
+            _old_academy.username="academy_admin"; _old_academy.save(update_fields=["username"])
+        other=user("academy_admin","academy@demo.local")
+        _mem,_=m.Membership.objects.get_or_create(user=other,tenant=t2,defaults={"role":"admin"})
+        if _mem.role!="admin": _mem.role="admin"; _mem.save(update_fields=["role"])
         campus,_=m.Campus.objects.get_or_create(tenant=t,name="Main Campus",defaults={"city":"Lahore"})
         yr,_=m.AcademicYear.objects.get_or_create(tenant=t,name="2026-27",defaults={"start_date":"2026-08-01","end_date":"2027-05-31","is_current":True})
         grade,_=m.GradeLevel.objects.get_or_create(tenant=t,name="Grade 9")
@@ -45,8 +62,8 @@ class Command(BaseCommand):
             students.append(s)
             g,_=m.Guardian.objects.get_or_create(tenant=t,full_name=f"Guardian of {name}",defaults={"phone":"0300-0000000"})
             m.GuardianStudentLink.objects.get_or_create(tenant=t,guardian=g,student=s,defaults={"relation":"Father"})
-        seed_staff(t,"Dr. Sarah Ahmed","principal","principal@demo.local","0300-3334455",users["principal"])
-        seed_staff(t,"Muhammad Aslam","director","admin@demo.local","0300-4445566",users["director"])
+        seed_staff(t,"Dr. Sarah Ahmed","admin","sarah@demo.local","0300-3334455",users["admin"])
+        seed_staff(t,"Muhammad Aslam","admin","admin@demo.local","0300-4445566")
         # Link the demo guardian login to Ali Raza's guardian record (own-child access)
         _link=m.GuardianStudentLink.objects.filter(tenant=t,student=students[0]).select_related("guardian").first()
         if _link and _link.guardian.user_id!=users["guardian"].id:
@@ -224,5 +241,18 @@ class Command(BaseCommand):
         from datetime import datetime as _dt2, timezone as _tz2
         m.Event.objects.get_or_create(tenant=t,title="Parent Teacher Meeting",defaults={"starts_at":_dt2(2026,12,15,10,0,tzinfo=_tz2.utc),"ends_at":_dt2(2026,12,15,11,0,tzinfo=_tz2.utc),"attendees":"Grade 9 A guardians and teachers","location":"Main Campus","description":"Term progress discussion."})
         m.QRAttendanceSession.objects.get_or_create(tenant=t,section=sec,date=today,defaults={"created_by":users["admin"]})
+        # ---- Subscriptions (Super Head): ek expiring soon, ek active misaal ----
+        from datetime import timedelta as _tds
+        def seed_subscription(tenant,plan_name,start,end,amount,email):
+            sub=m.Subscription.objects.filter(tenant=tenant).order_by("id").first()
+            if sub is None:
+                sub=m.Subscription(tenant=tenant)
+            sub.plan_name=plan_name; sub.start_date=start; sub.end_date=end
+            sub.amount=amount; sub.currency="PKR"; sub.contact_email=email
+            sub.is_deleted=False; sub.deleted_at=None; sub.save()
+            tenant.subscription_status="active"; tenant.save(update_fields=["subscription_status"])
+            return sub
+        seed_subscription(t,"Professional",today-_tds(days=29),today+_tds(days=1),Decimal("25000"),"admin@demo.local")
+        seed_subscription(t2,"Starter",today-_tds(days=10),today+_tds(days=20),Decimal("10000"),"academy@demo.local")
         m.Announcement.objects.get_or_create(tenant=t,title="Welcome to EduCore AI Pilot",defaults={"body":"Demo announcement for parents and staff.","audience":"all"})
         self.stdout.write(self.style.SUCCESS(f"Seed done. Tenant1={t.name} students={m.Student.objects.filter(tenant=t).count()} | Tenant2={t2.name} students={m.Student.objects.filter(tenant=t2).count()} | Demo password for all demo users: {PW}"))

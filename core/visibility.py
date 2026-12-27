@@ -30,34 +30,19 @@ MODULE_LABELS = dict(MODULES)
 
 F, V, N = "full", "view", "none"
 
-# Default matrix from the approved plan. Owner/Admin are institution
-# management (Admin follows the Principal column; Owner is full manager
-# of its own institution but has no platform-level modules).
+# Default matrix. Roles (Ali, 27 Dec 2026): Super Head (Ali), Admin
+# (Owner/Principal/Admin ek hi), Accountant, Teacher, Student, Guardian.
+# Director role khatam kar diya gaya hai.
 DEFAULT_MATRIX = {
     "super_head": {k: F for k in MODULE_KEYS},
-    "director": {
-        "institutions": N, "visibility": N, "dashboard": F, "students": V,
-        "admissions": F, "attendance": V, "fees": V, "payroll": V,
-        "timetable": V, "exams": V, "lms": N, "operations": V,
-        "certificates": V, "announcements": F, "ai": F, "audit": N,
-    },
-    "owner": {
+    # Admin = Owner + Principal + Admin, ek hi banda (Ali, 27 Dec 2026):
+    # institution ke sab modules full. Platform modules (institutions,
+    # visibility) sirf Super Head ke paas.
+    "admin": {
         "institutions": N, "visibility": N, "dashboard": F, "students": F,
         "admissions": F, "attendance": F, "fees": F, "payroll": F,
         "timetable": F, "exams": F, "lms": F, "operations": F,
-        "certificates": F, "announcements": F, "ai": F, "audit": V,
-    },
-    "principal": {
-        "institutions": N, "visibility": N, "dashboard": F, "students": F,
-        "admissions": F, "attendance": F, "fees": V, "payroll": V,
-        "timetable": F, "exams": F, "lms": V, "operations": F,
-        "certificates": F, "announcements": F, "ai": F, "audit": V,
-    },
-    "admin": {
-        "institutions": N, "visibility": N, "dashboard": F, "students": F,
-        "admissions": F, "attendance": F, "fees": V, "payroll": V,
-        "timetable": F, "exams": F, "lms": V, "operations": F,
-        "certificates": F, "announcements": F, "ai": F, "audit": V,
+        "certificates": F, "announcements": F, "ai": F, "audit": F,
     },
     "accountant": {
         "institutions": N, "visibility": N, "dashboard": F, "students": V,
@@ -86,15 +71,12 @@ DEFAULT_MATRIX = {
 }
 
 # Roles the Super Head can edit in the matrix editor (Super Head is always full).
-EDITABLE_ROLES = ["director", "owner", "principal", "admin", "accountant", "teacher", "student", "guardian"]
+EDITABLE_ROLES = ["admin", "accountant", "teacher", "student", "guardian"]
 ROLE_LABELS = dict(m.ROLES)
 
 # Which portal each role lands in.
 ROLE_PORTAL = {
     "super_head": "super-head",
-    "director": "director",
-    "owner": "owner",
-    "principal": "principal",
     "admin": "admin",
     "accountant": "accountant",
     "teacher": "teacher",
@@ -103,9 +85,6 @@ ROLE_PORTAL = {
 }
 PORTAL_TITLES = {
     "super-head": "Super Head Portal",
-    "director": "Director Portal",
-    "owner": "Owner Portal",
-    "principal": "Principal Portal",
     "admin": "Admin Portal",
     "accountant": "Accountant Portal",
     "teacher": "Teacher Portal",
@@ -118,59 +97,8 @@ PORTAL_PAGES = {
     "super-head": [
         ("dashboard", "Dashboard", "dashboard", "DB"),
         ("institutions", "Institutions", "institutions", "IN"),
+        ("subscriptions", "Subscriptions", "institutions", "SB"),
         ("visibility", "Visibility Control", "visibility", "VC"),
-        ("announcements", "Announcements", "announcements", "AN"),
-        ("ai", "AI Assistant", "ai", "AI"),
-        ("audit", "Audit Log", "audit", "AU"),
-    ],
-    "director": [
-        ("dashboard", "Dashboard", "dashboard", "DB"),
-        ("students", "Students", "students", "ST"),
-        ("admissions", "Admissions", "admissions", "AD"),
-        ("attendance", "Attendance", "attendance", "AT"),
-        ("fees", "Fees & Finance", "fees", "FE"),
-        ("payroll", "Payroll", "payroll", "PY"),
-        ("timetable", "Timetable", "timetable", "TT"),
-        ("results", "Results & Exams", "exams", "RE"),
-        ("operations", "Operations", "operations", "OP"),
-        ("certificates", "Certificates", "certificates", "CE"),
-        ("staff", "Staff", "students", "SF"),
-        ("classes", "Classes & Subjects", "students", "CL"),
-        ("announcements", "Announcements", "announcements", "AN"),
-        ("ai", "AI Assistant", "ai", "AI"),
-    ],
-    "principal": [
-        ("dashboard", "Dashboard", "dashboard", "DB"),
-        ("students", "Students", "students", "ST"),
-        ("admissions", "Admissions", "admissions", "AD"),
-        ("attendance", "Attendance", "attendance", "AT"),
-        ("fees", "Fees & Finance", "fees", "FE"),
-        ("payroll", "Payroll", "payroll", "PY"),
-        ("timetable", "Timetable", "timetable", "TT"),
-        ("exams", "Exams & Results", "exams", "RE"),
-        ("lms", "LMS", "lms", "LM"),
-        ("operations", "Operations", "operations", "OP"),
-        ("certificates", "Certificates", "certificates", "CE"),
-        ("staff", "Staff", "students", "SF"),
-        ("classes", "Classes & Subjects", "students", "CL"),
-        ("announcements", "Announcements", "announcements", "AN"),
-        ("ai", "AI Assistant", "ai", "AI"),
-        ("audit", "Audit Log", "audit", "AU"),
-    ],
-    "owner": [
-        ("dashboard", "Dashboard", "dashboard", "DB"),
-        ("students", "Students", "students", "ST"),
-        ("admissions", "Admissions", "admissions", "AD"),
-        ("attendance", "Attendance", "attendance", "AT"),
-        ("fees", "Fees & Finance", "fees", "FE"),
-        ("payroll", "Payroll", "payroll", "PY"),
-        ("timetable", "Time Table", "timetable", "TT"),
-        ("exams", "Exams & Results", "exams", "RE"),
-        ("lms", "LMS", "lms", "LM"),
-        ("operations", "Operations", "operations", "OP"),
-        ("certificates", "Certificates", "certificates", "CE"),
-        ("staff", "Staff", "students", "SF"),
-        ("classes", "Classes & Subjects", "students", "CL"),
         ("announcements", "Announcements", "announcements", "AN"),
         ("ai", "AI Assistant", "ai", "AI"),
         ("audit", "Audit Log", "audit", "AU"),
@@ -244,8 +172,14 @@ PORTAL_PAGES = {
 }
 
 
+def normalize_role(role):
+    """Purani DB ke owner/principal/director roles ab Admin hain."""
+    return m.LEGACY_ROLE_MAP.get(role, role)
+
+
 def level_for(role, module):
     """Effective visibility level for a role+module (DB override wins)."""
+    role = normalize_role(role)
     if role == "super_head":
         return F
     row = m.RoleVisibility.objects.filter(role=role, module=module).first()
@@ -263,7 +197,7 @@ def can_use(role, module):
 
 
 def portal_for_role(role):
-    return ROLE_PORTAL.get(role, "student")
+    return ROLE_PORTAL.get(normalize_role(role), "student")
 
 
 def portal_home_url(role):

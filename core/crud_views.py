@@ -35,7 +35,7 @@ def F(name, label, kind="text", required=True, extra=None):
     return (name, label, kind, required, extra)
 
 STAFF_ROLES = [("teacher", "Teacher"), ("admin", "Admin"), ("accountant", "Accountant"),
-               ("principal", "Principal"), ("director", "Director"), ("other", "Other")]
+               ("other", "Other")]
 AUDIENCES = [("all", "Everyone"), ("students", "Students"), ("teachers", "Teachers"), ("guardians", "Guardians")]
 
 KINDS = {

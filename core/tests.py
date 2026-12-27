@@ -9,8 +9,8 @@ class Base(TestCase):
         self.plan=m.Plan.objects.create(name="TestPlan",max_students=2,max_staff=10)
         self.t1=m.Tenant.objects.create(name="School One",slug="one",plan=self.plan,subscription_status="active")
         self.t2=m.Tenant.objects.create(name="School Two",slug="two",plan=self.plan,subscription_status="active")
-        self.owner=User.objects.create_user("owner1",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
-        self.owner2=User.objects.create_user("owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.owner=User.objects.create_user("owner1",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="admin")
+        self.owner2=User.objects.create_user("owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="admin")
         self.student_user=User.objects.create_user("stud1",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
         self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
         self.s1=m.Student.objects.create(tenant=self.t1,admission_no="A-001",full_name="One Student",grade=self.g1)
@@ -62,12 +62,12 @@ class ExamsResultsTests(TestCase):
         self.plan=m.Plan.objects.create(name="EXPlan",max_students=100,max_staff=50)
         self.t1=m.Tenant.objects.create(name="Exam One",slug="ex-one",plan=self.plan,subscription_status="active")
         self.t2=m.Tenant.objects.create(name="Exam Two",slug="ex-two",plan=self.plan,subscription_status="active")
-        self.owner=User.objects.create_user("ex_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
-        self.principal=User.objects.create_user("ex_principal",password="Strong@12345"); m.Membership.objects.create(user=self.principal,tenant=self.t1,role="principal")
+        self.owner=User.objects.create_user("ex_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="admin")
+        self.principal=User.objects.create_user("ex_principal",password="Strong@12345"); m.Membership.objects.create(user=self.principal,tenant=self.t1,role="admin")
         self.teacher_user=User.objects.create_user("ex_teacher",password="Strong@12345"); m.Membership.objects.create(user=self.teacher_user,tenant=self.t1,role="teacher")
         self.student_user=User.objects.create_user("ex_student",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
         self.accountant=User.objects.create_user("ex_acc",password="Strong@12345"); m.Membership.objects.create(user=self.accountant,tenant=self.t1,role="accountant")
-        self.owner2=User.objects.create_user("ex_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.owner2=User.objects.create_user("ex_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="admin")
         self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
         self.sec=m.Section.objects.create(tenant=self.t1,grade=self.g1,name="A")
         self.stu=m.Student.objects.create(tenant=self.t1,admission_no="E-001",full_name="Test Student",grade=self.g1,section=self.sec)
@@ -170,8 +170,8 @@ class LmsTests(TestCase):
         self.plan=m.Plan.objects.create(name="LMSPlan",max_students=100,max_staff=50)
         self.t1=m.Tenant.objects.create(name="LMS One",slug="lms-one",plan=self.plan,subscription_status="active")
         self.t2=m.Tenant.objects.create(name="LMS Two",slug="lms-two",plan=self.plan,subscription_status="active")
-        self.owner=User.objects.create_user("lms_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
-        self.owner2=User.objects.create_user("lms_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.owner=User.objects.create_user("lms_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="admin")
+        self.owner2=User.objects.create_user("lms_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="admin")
         self.teacher_user=User.objects.create_user("lms_teacher",password="Strong@12345"); m.Membership.objects.create(user=self.teacher_user,tenant=self.t1,role="teacher")
         self.student_user=User.objects.create_user("lms_student",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
         self.student2_user=User.objects.create_user("lms_student2",password="Strong@12345"); m.Membership.objects.create(user=self.student2_user,tenant=self.t1,role="student")
@@ -296,8 +296,8 @@ class OperationsTests(TestCase):
         self.plan=m.Plan.objects.create(name="OPSPlan",max_students=100,max_staff=50)
         self.t1=m.Tenant.objects.create(name="Ops One",slug="ops-one",plan=self.plan,subscription_status="active")
         self.t2=m.Tenant.objects.create(name="Ops Two",slug="ops-two",plan=self.plan,subscription_status="active")
-        self.owner=User.objects.create_user("ops_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
-        self.owner2=User.objects.create_user("ops_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.owner=User.objects.create_user("ops_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="admin")
+        self.owner2=User.objects.create_user("ops_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="admin")
         self.teacher_user=User.objects.create_user("ops_teacher",password="Strong@12345"); m.Membership.objects.create(user=self.teacher_user,tenant=self.t1,role="teacher")
         self.student_user=User.objects.create_user("ops_student",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
         self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
@@ -430,8 +430,8 @@ class TimetablePayrollTests(TestCase):
         self.plan=m.Plan.objects.create(name="TPPlan",max_students=100,max_staff=50)
         self.t1=m.Tenant.objects.create(name="TP One",slug="tp-one",plan=self.plan,subscription_status="active")
         self.t2=m.Tenant.objects.create(name="TP Two",slug="tp-two",plan=self.plan,subscription_status="active")
-        self.owner=User.objects.create_user("tp_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
-        self.owner2=User.objects.create_user("tp_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.owner=User.objects.create_user("tp_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="admin")
+        self.owner2=User.objects.create_user("tp_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="admin")
         self.teacher_user=User.objects.create_user("tp_teacher",password="Strong@12345"); m.Membership.objects.create(user=self.teacher_user,tenant=self.t1,role="teacher")
         self.yr=m.AcademicYear.objects.create(tenant=self.t1,name="2026-27",start_date="2026-08-01",end_date="2027-05-31",is_current=True)
         self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
@@ -508,8 +508,8 @@ class AIPlatformTests(TestCase):
         self.plan=m.Plan.objects.create(name="AIPlan",max_students=100,max_staff=50)
         self.t1=m.Tenant.objects.create(name="AI One",slug="ai-one",plan=self.plan,subscription_status="active")
         self.t2=m.Tenant.objects.create(name="AI Two",slug="ai-two",plan=self.plan,subscription_status="active")
-        self.owner=User.objects.create_user("ai_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
-        self.owner2=User.objects.create_user("ai_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.owner=User.objects.create_user("ai_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="admin")
+        self.owner2=User.objects.create_user("ai_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="admin")
         self.accountant=User.objects.create_user("ai_acc",password="Strong@12345"); m.Membership.objects.create(user=self.accountant,tenant=self.t1,role="accountant")
         self.student_user=User.objects.create_user("ai_student",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
         self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
@@ -595,8 +595,8 @@ class IntegrationsMobileTests(TestCase):
         self.plan=m.Plan.objects.create(name="INTPlan",max_students=100,max_staff=50)
         self.t1=m.Tenant.objects.create(name="Integration One",slug="int-one",plan=self.plan,subscription_status="active")
         self.t2=m.Tenant.objects.create(name="Integration Two",slug="int-two",plan=self.plan,subscription_status="active")
-        self.owner=User.objects.create_user("int_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
-        self.owner2=User.objects.create_user("int_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="owner")
+        self.owner=User.objects.create_user("int_owner",password="Strong@12345"); m.Membership.objects.create(user=self.owner,tenant=self.t1,role="admin")
+        self.owner2=User.objects.create_user("int_owner2",password="Strong@12345"); m.Membership.objects.create(user=self.owner2,tenant=self.t2,role="admin")
         self.teacher_user=User.objects.create_user("int_teacher",password="Strong@12345"); m.Membership.objects.create(user=self.teacher_user,tenant=self.t1,role="teacher")
         self.student_user=User.objects.create_user("int_student",password="Strong@12345"); m.Membership.objects.create(user=self.student_user,tenant=self.t1,role="student")
         self.g1=m.GradeLevel.objects.create(tenant=self.t1,name="Grade 9"); self.g2=m.GradeLevel.objects.create(tenant=self.t2,name="Grade 9")
@@ -687,8 +687,8 @@ class TenantIsolationSweepTests(TestCase):
         self.plan=m.Plan.objects.create(name="SWEEPPlan",max_students=500,max_staff=100)
         self.ta=m.Tenant.objects.create(name="Sweep A",slug="sweep-a",plan=self.plan,subscription_status="active")
         self.tb=m.Tenant.objects.create(name="Sweep B",slug="sweep-b",plan=self.plan,subscription_status="active")
-        self.owner_a=User.objects.create_user("sweep_owner_a",password="Strong@12345"); m.Membership.objects.create(user=self.owner_a,tenant=self.ta,role="owner")
-        self.owner_b=User.objects.create_user("sweep_owner_b",password="Strong@12345"); m.Membership.objects.create(user=self.owner_b,tenant=self.tb,role="owner")
+        self.owner_a=User.objects.create_user("sweep_owner_a",password="Strong@12345"); m.Membership.objects.create(user=self.owner_a,tenant=self.ta,role="admin")
+        self.owner_b=User.objects.create_user("sweep_owner_b",password="Strong@12345"); m.Membership.objects.create(user=self.owner_b,tenant=self.tb,role="admin")
         t=self.ta; today=timezone.localdate(); now=timezone.now()
         def mk(model,**kw): return model.objects.create(tenant=t,**kw)
         self.grade=mk(m.GradeLevel,name="Grade 9"); self.sec=mk(m.Section,grade=self.grade,name="A")
@@ -742,7 +742,7 @@ class TenantIsolationSweepTests(TestCase):
         room_alloc=mk(m.RoomAllocation,room=hostel_room,student=self.student,check_in=today)
         cert_tmpl=mk(m.CertificateTemplate,name="Sweep Certificate",cert_type="merit")
         cert=mk(m.IssuedCertificate,template=cert_tmpl,student=self.student)
-        ai_log=mk(m.AIQueryLog,user=self.owner_a,role="owner",question="attendance?",intent="attendance_summary",status="answered",sources=["AttendanceRecord"],response_summary="ok")
+        ai_log=mk(m.AIQueryLog,user=self.owner_a,role="admin",question="attendance?",intent="attendance_summary",status="answered",sources=["AttendanceRecord"],response_summary="ok")
         config=mk(m.IntegrationConfig,channel="email",provider_name="Sweep Stub",is_enabled=False,config={"api_key":"sweep-secret"})
         outbound=mk(m.OutboundMessage,channel="email",recipient="guardian@example.com",template="fee_reminder",subject="Fee",body="Body",student=self.student)
         event=mk(m.Event,title="Sweep Event",starts_at=now+timezone.timedelta(days=1),ends_at=now+timezone.timedelta(days=1,hours=1),attendees="Staff")
@@ -781,7 +781,7 @@ class SecurityHardeningTests(TestCase):
     def setUp(self):
         self.plan=m.Plan.objects.create(name="SECPlan",max_students=100,max_staff=50)
         self.t1=m.Tenant.objects.create(name="Security One",slug="sec-one",plan=self.plan,subscription_status="active")
-        self.user=User.objects.create_user("sec_owner",password="Strong@12345"); m.Membership.objects.create(user=self.user,tenant=self.t1,role="owner")
+        self.user=User.objects.create_user("sec_owner",password="Strong@12345"); m.Membership.objects.create(user=self.user,tenant=self.t1,role="admin")
         self.c=APIClient()
     def test_login_throttle_after_five_failures(self):
         for i in range(5):
@@ -820,7 +820,7 @@ class WebAuthTests(TestCase):
         self.plan=m.Plan.objects.create(name="WebPlan",max_students=100,max_staff=50)
         self.t1=m.Tenant.objects.create(name="Web School",slug="web-school",plan=self.plan,subscription_status="active")
         self.owner=User.objects.create_user("web_owner",password="<redacted>")
-        m.Membership.objects.create(user=self.owner,tenant=self.t1,role="owner")
+        m.Membership.objects.create(user=self.owner,tenant=self.t1,role="admin")
     def test_anonymous_root_redirects_to_login(self):
         r=self.client.get("/")
         assert r.status_code==302, r.status_code
@@ -848,7 +848,7 @@ class WebAuthTests(TestCase):
         assert r2.status_code==200, r2.status_code
         body=r2.content.decode()
         # Owner lands in his own Owner portal (fix round, 27 Dec 2026)
-        for marker in ["sidebar","Logout","WebPlan","Web School","web_owner","Owner Portal","AI Assistant","Fee Collection Summary"]:
+        for marker in ["sidebar","Logout","WebPlan","Web School","web_owner","Admin Portal","AI Assistant","Fee Collection Summary"]:
             assert marker in body, marker
         # No backend/API details may show in the UI (Ali's rule)
         assert "/api/v1/" not in body and "stub" not in body.lower()
@@ -880,13 +880,16 @@ class WebAuthTests(TestCase):
         assert _settings.SESSION_COOKIE_HTTPONLY is True
         assert _settings.SESSION_COOKIE_SAMESITE=="Lax"
         assert _settings.CSRF_COOKIE_SAMESITE=="Lax"
-    def test_seed_demo_owner_is_staff_superuser(self):
+    def test_seed_demo_admin_is_staff_superuser_and_legacy_logins_gone(self):
         from django.core.management import call_command
         call_command("seed_demo")
-        u=User.objects.get(username="demo_owner")
+        u=User.objects.get(username="demo_admin")
         assert u.is_staff and u.is_superuser
-        for name in ["demo_admin","demo_teacher","demo_accountant","demo_principal","demo_student"]:
+        for name in ["demo_teacher","demo_accountant","demo_student"]:
             assert not User.objects.get(username=name).is_staff, name
+        # Owner/Principal/Director demo logins khatam (Ali, 27 Dec 2026)
+        for name in ["demo_owner","demo_principal","demo_director"]:
+            assert not User.objects.filter(username=name,is_active=True).exists(), name
 
 # --- Redesign (13 Dec 2026): role portals + Super Head visibility matrix ---
 class PortalTests(TestCase):
@@ -899,8 +902,7 @@ class PortalTests(TestCase):
         self.client.logout()
         assert self.client.login(username=username,password="Demo@12345"), username
     def test_each_role_lands_on_own_portal(self):
-        expected={"demo_superhead":"/portal/super-head/dashboard/","demo_director":"/portal/director/dashboard/",
-                  "demo_owner":"/portal/owner/dashboard/","demo_principal":"/portal/principal/dashboard/",
+        expected={"demo_superhead":"/portal/super-head/dashboard/",
                   "demo_admin":"/portal/admin/dashboard/","demo_accountant":"/portal/accountant/dashboard/",
                   "demo_teacher":"/portal/teacher/dashboard/","demo_student":"/portal/student/dashboard/",
                   "demo_guardian":"/portal/guardian/dashboard/"}
@@ -915,7 +917,7 @@ class PortalTests(TestCase):
     def test_accountant_cannot_open_results_page_or_api(self):
         self._login("demo_accountant")
         assert self.client.get("/portal/accountant/dashboard/").status_code==200
-        assert self.client.get("/portal/principal/exams/").status_code==403
+        assert self.client.get("/portal/admin/exams/").status_code==403
         self.c.force_authenticate(User.objects.get(username="demo_accountant"))
         assert self.c.get("/api/v1/results/").status_code==403
         assert self.c.get("/api/v1/marks/").status_code==403
@@ -1002,14 +1004,17 @@ class FixRoundTests(TestCase):
         self.client.logout()
         assert self.client.login(username=username,password="Demo@12345"), username
 
-    def test_owner_admin_own_portals_and_no_menu_leak(self):
-        self._login("demo_owner")
-        r=self.client.get("/portal/owner/dashboard/")
-        assert r.status_code==200 and b"Owner Portal" in r.content
-        assert self.client.get("/portal/owner/admissions/").status_code==200
+    def test_admin_portal_legacy_redirects_and_no_menu_leak(self):
         self._login("demo_admin")
         r=self.client.get("/portal/admin/dashboard/")
         assert r.status_code==200 and b"Admin Portal" in r.content
+        assert self.client.get("/portal/admin/admissions/").status_code==200
+        # Purane Owner/Principal/Director links Admin portal par redirect hote hain
+        for legacy in ["/portal/owner/dashboard/","/portal/principal/dashboard/","/portal/director/dashboard/"]:
+            r=self.client.get(legacy)
+            assert r.status_code==302 and r.headers.get("Location")=="/portal/admin/dashboard/",(legacy,r.status_code)
+        r=self.client.get("/portal/director/results/")
+        assert r.status_code==302 and r.headers.get("Location")=="/portal/admin/exams/"
         # Accountant opening teacher portal: blocked, teacher menu must not leak
         self._login("demo_accountant")
         r=self.client.get("/portal/teacher/dashboard/")
@@ -1018,15 +1023,15 @@ class FixRoundTests(TestCase):
         assert "Mark Attendance" not in body and "My Classes" not in body, body[:500]
         assert "Accountant Portal" in body
 
-    def test_director_can_approve_admission_and_sees_student_attendance_list(self):
-        self._login("demo_director")
-        r=self.client.get("/portal/director/admissions/")
+    def test_admin_can_approve_admission_and_sees_student_attendance_list(self):
+        self._login("demo_admin")
+        r=self.client.get("/portal/admin/admissions/")
         assert r.status_code==200 and b"Approve" in r.content
         app=m.AdmissionApplication.objects.filter(tenant=self.t,status="pending").first()
-        r2=self.client.post("/portal/director/admissions/",{"application":app.pk,"action":"approve"})
+        r2=self.client.post("/portal/admin/admissions/",{"application":app.pk,"action":"approve"})
         assert r2.status_code==302
         app.refresh_from_db(); assert app.status=="approved"
-        r3=self.client.get("/portal/director/attendance/")
+        r3=self.client.get("/portal/admin/attendance/")
         assert r3.status_code==200 and b"Ali Raza" in r3.content and b"Students" in r3.content
 
     def test_grade_pass_alignment_no_f_passed(self):
@@ -1046,7 +1051,7 @@ class FixRoundTests(TestCase):
         assert m.Staff.objects.filter(tenant=self.t).count()==5
         assert not m.Staff.objects.filter(tenant=self.t,phone="").exists()
         aslam=m.Staff.objects.get(tenant=self.t,full_name="Muhammad Aslam")
-        assert aslam.email=="admin@demo.local" and aslam.role_type=="director"
+        assert aslam.email=="admin@demo.local" and aslam.role_type=="admin"
         # re-seed is idempotent for invoices/staff
         from django.core.management import call_command
         call_command("seed_demo")
@@ -1061,7 +1066,7 @@ class FixRoundTests(TestCase):
         assert loan.is_overdue and loan.fine_due==Decimal("60.00"), loan.fine_due
 
     def test_ai_at_risk_names_and_attendance_counts(self):
-        self.c.force_authenticate(User.objects.get(username="demo_director"))
+        self.c.force_authenticate(User.objects.get(username="demo_admin"))
         r=self.c.post("/api/v1/ai/ask/",{"question":"Which students are at risk?"},format="json")
         assert r.status_code==200, r.data
         answer=r.data["answer"]
@@ -1085,7 +1090,7 @@ class FixRoundTests(TestCase):
         assert "no-store" in r.headers.get("Cache-Control",""), r.headers.get("Cache-Control")
         from django.test import Client, override_settings
         c=Client(enforce_csrf_checks=True)
-        r2=c.post("/login/",{"username":"demo_owner","password":"Demo@12345"})
+        r2=c.post("/login/",{"username":"demo_admin","password":"Demo@12345"})
         assert r2.status_code==403 and b"Sign In Again" in r2.content, r2.status_code
         assert b"CSRF verification failed" not in r2.content
         self._login("demo_accountant")
@@ -1159,7 +1164,7 @@ class LoginProtectionTests(TestCase):
         self.plan=m.Plan.objects.create(name="LoginPlan",max_students=100,max_staff=50)
         self.t1=m.Tenant.objects.create(name="Login School",slug="login-school",plan=self.plan,subscription_status="active")
         self.user=User.objects.create_user("login_user",password="LoginPass@12345")
-        m.Membership.objects.create(user=self.user,tenant=self.t1,role="principal")
+        m.Membership.objects.create(user=self.user,tenant=self.t1,role="admin")
 
     def test_delay_and_captcha_trigger_and_reset_on_success(self):
         from unittest.mock import patch
@@ -1186,7 +1191,7 @@ class LoginProtectionTests(TestCase):
     def test_failed_login_visible_in_super_head_audit(self):
         from django.core.management import call_command
         call_command("seed_demo")
-        self.client.post("/login/",{"username":"demo_principal","password":"WrongPass@999"})
+        self.client.post("/login/",{"username":"demo_admin","password":"WrongPass@999"})
         assert self.client.login(username="demo_superhead",password="Demo@12345")
         r=self.client.get("/portal/super-head/audit/")
         assert r.status_code==200 and b"auth.login_failed" in r.content
@@ -1201,11 +1206,11 @@ class CrudTests(TestCase):
     def _login(self, username):
         self.client.logout()
         assert self.client.login(username=username, password="Demo@12345"), username
-    def test_owner_add_edit_delete_undo_staff(self):
-        self._login("demo_owner")
-        r = self.client.get("/portal/owner/staff/")
+    def test_admin_add_edit_delete_undo_staff(self):
+        self._login("demo_admin")
+        r = self.client.get("/portal/admin/staff/")
         assert b"Add Teacher / Staff" in r.content
-        r = self.client.post("/portal/owner/manage/staff/add/", {
+        r = self.client.post("/portal/admin/manage/staff/add/", {
             "full_name": "TEST Teacher", "role_type": "teacher", "email": "test.teacher@demo.local",
             "phone": "0300-0000000", "department": "Science", "subject": "Physics", "salary": "75000"})
         assert r.status_code == 302, r.status_code
@@ -1214,26 +1219,26 @@ class CrudTests(TestCase):
         assert m.StaffSalary.objects.get(tenant=self.t, staff=staff).basic_salary == Decimal("75000")
         assert m.AuditEvent.objects.filter(tenant=self.t, action="staff.create").exists()
         # edit
-        r = self.client.post(f"/portal/owner/manage/staff/{staff.pk}/edit/", {
+        r = self.client.post(f"/portal/admin/manage/staff/{staff.pk}/edit/", {
             "full_name": "TEST Teacher Edited", "role_type": "teacher", "email": "", "phone": "",
             "department": "Maths", "subject": "Algebra", "salary": "80000"})
         assert r.status_code == 302
         staff.refresh_from_db()
         assert staff.full_name == "TEST Teacher Edited" and staff.department == "Maths"
         # remove (soft) + undo banner + restore
-        r = self.client.post(f"/portal/owner/manage/staff/{staff.pk}/delete/", follow=True)
+        r = self.client.post(f"/portal/admin/manage/staff/{staff.pk}/delete/", follow=True)
         assert b"Undo" in r.content
         staff.refresh_from_db(); assert staff.is_deleted
-        assert b"TEST Teacher Edited" not in self.client.get("/portal/owner/staff/").content
-        r = self.client.post(f"/portal/owner/manage/staff/{staff.pk}/undo/")
+        assert b"TEST Teacher Edited" not in self.client.get("/portal/admin/staff/").content
+        r = self.client.post(f"/portal/admin/manage/staff/{staff.pk}/undo/")
         assert r.status_code == 302
         staff.refresh_from_db(); assert not staff.is_deleted
         assert m.AuditEvent.objects.filter(tenant=self.t, action="staff.restore").exists()
-    def test_owner_add_student_with_guardian(self):
-        self._login("demo_owner")
+    def test_admin_add_student_with_guardian(self):
+        self._login("demo_admin")
         grade = m.GradeLevel.objects.filter(tenant=self.t).first()
         section = m.Section.objects.filter(tenant=self.t, grade=grade).first()
-        r = self.client.post("/portal/owner/manage/student/add/", {
+        r = self.client.post("/portal/admin/manage/student/add/", {
             "full_name": "TEST Student", "admission_no": "TEST-001", "grade": grade.pk,
             "section": section.pk if section else "", "status": "active", "date_of_birth": "",
             "guardian_name": "TEST Guardian", "guardian_phone": "0300-1111111"})
@@ -1242,11 +1247,9 @@ class CrudTests(TestCase):
         assert m.GuardianStudentLink.objects.filter(tenant=self.t, student=stu,
                                                    guardian__full_name="TEST Guardian").exists()
     def test_view_role_cannot_post_or_see_buttons(self):
-        # Director has students=view: no Add button, direct POST blocked.
-        self._login("demo_director")
-        r = self.client.get("/portal/director/staff/")
-        assert b"Add Teacher / Staff" not in r.content
-        r = self.client.post("/portal/director/manage/staff/add/", {
+        # Teacher has students=view: no staff edit, direct POST blocked.
+        self._login("demo_teacher")
+        r = self.client.post("/portal/teacher/manage/staff/add/", {
             "full_name": "TEST Blocked", "role_type": "teacher"})
         assert r.status_code == 403, r.status_code
         assert not m.Staff.objects.filter(tenant=self.t, full_name="TEST Blocked").exists()
@@ -1270,10 +1273,10 @@ class CrudTests(TestCase):
     def test_tenant_isolation_edit_delete_404(self):
         other = m.Tenant.objects.create(name="TEST Other School", slug="test-other-school")
         foreign = m.Staff.objects.create(tenant=other, full_name="TEST Foreign Teacher", role_type="teacher")
-        self._login("demo_owner")
-        r = self.client.get(f"/portal/owner/manage/staff/{foreign.pk}/edit/")
+        self._login("demo_admin")
+        r = self.client.get(f"/portal/admin/manage/staff/{foreign.pk}/edit/")
         assert r.status_code == 404, r.status_code
-        r = self.client.post(f"/portal/owner/manage/staff/{foreign.pk}/delete/")
+        r = self.client.post(f"/portal/admin/manage/staff/{foreign.pk}/delete/")
         assert r.status_code == 404
         foreign.refresh_from_db(); assert not foreign.is_deleted
     def test_accountant_invoice_payment_reverse_undo(self):
@@ -1302,14 +1305,14 @@ class CrudTests(TestCase):
         staff = m.Staff.objects.filter(tenant=self.t).first()
         r = self.client.post(f"/portal/teacher/manage/staff/{staff.pk}/delete/")
         assert r.status_code == 403
-        # principal: admission approve then undo decision
-        self._login("demo_principal")
+        # admin: admission approve then undo decision
+        self._login("demo_admin")
         app = m.AdmissionApplication.objects.filter(tenant=self.t, status="pending").first()
         if app is None:
             app = m.AdmissionApplication.objects.create(tenant=self.t, applicant_name="TEST Applicant")
-        self.client.post("/portal/principal/admissions/", {"application": app.pk, "action": "approve"})
+        self.client.post("/portal/admin/admissions/", {"application": app.pk, "action": "approve"})
         app.refresh_from_db(); assert app.status == "approved"
-        self.client.post(f"/portal/principal/manage/admission/{app.pk}/action/undo-decision/")
+        self.client.post(f"/portal/admin/manage/admission/{app.pk}/action/undo-decision/")
         app.refresh_from_db(); assert app.status == "pending"
     def test_super_head_institution_add_archive_undo(self):
         self._login("demo_superhead")
@@ -1326,24 +1329,201 @@ class CrudTests(TestCase):
         inst.refresh_from_db(); assert not inst.is_deleted
     def test_all_role_pages_load_with_crud_buttons(self):
         from core import visibility as vis
-        users = {"super-head": "demo_superhead", "director": "demo_director", "owner": "demo_owner",
-                 "principal": "demo_principal", "admin": "demo_admin", "accountant": "demo_accountant",
+        users = {"super-head": "demo_superhead", "admin": "demo_admin", "accountant": "demo_accountant",
                  "teacher": "demo_teacher", "student": "demo_student", "guardian": "demo_guardian"}
         for portal, username in users.items():
             self._login(username)
             for slug, _label, _mod, _mono in vis.PORTAL_PAGES[portal]:
                 r = self.client.get(f"/portal/{portal}/{slug}/")
                 assert r.status_code == 200, (portal, slug, r.status_code)
-        # Owner sees the headline Add buttons Ali asked for.
-        self._login("demo_owner")
-        assert b"Add Teacher / Staff" in self.client.get("/portal/owner/staff/").content
-        assert b"Add Student" in self.client.get("/portal/owner/students/").content
-        assert b"Add Class" in self.client.get("/portal/owner/classes/").content
-        assert b"Add Period" in self.client.get("/portal/owner/timetable/").content
-        assert b"Create Exam" in self.client.get("/portal/owner/exams/").content
-        assert b"Add Book" in self.client.get("/portal/owner/operations/").content
-        assert b"Create Invoice" in self.client.get("/portal/owner/fees/").content
-        # Director (view-only on students/fees) sees no Add buttons there.
-        self._login("demo_director")
-        assert b"Add Student" not in self.client.get("/portal/director/students/").content
-        assert b"Create Invoice" not in self.client.get("/portal/director/fees/").content
+        # Admin sees the headline Add buttons Ali asked for.
+        self._login("demo_admin")
+        assert b"Add Teacher / Staff" in self.client.get("/portal/admin/staff/").content
+        assert b"Add Student" in self.client.get("/portal/admin/students/").content
+        assert b"Add Class" in self.client.get("/portal/admin/classes/").content
+        assert b"Add Period" in self.client.get("/portal/admin/timetable/").content
+        assert b"Create Exam" in self.client.get("/portal/admin/exams/").content
+        assert b"Add Book" in self.client.get("/portal/admin/operations/").content
+        assert b"Create Invoice" in self.client.get("/portal/admin/fees/").content
+        # Accountant (fees full, students view) sees no Add Student button.
+        self._login("demo_accountant")
+        assert b"Add Student" not in self.client.get("/portal/accountant/students/").content
+        assert b"Create Invoice" in self.client.get("/portal/accountant/invoices/").content
+
+# --- Role merge + Subscriptions (Ali, 27 Dec 2026) ---
+class RoleMergeSubscriptionTests(TestCase):
+    def setUp(self):
+        _cache.clear()
+        from django.core.management import call_command
+        call_command("seed_demo")
+        self.t = m.Tenant.objects.get(slug="demo-school-lahore")
+        self.t2 = m.Tenant.objects.get(slug="demo-academy-karachi")
+    def _login(self, username):
+        self.client.logout()
+        assert self.client.login(username=username, password="Demo@12345"), username
+
+    def test_director_role_and_portal_gone_admin_has_all_modules(self):
+        from core import visibility as vis
+        assert "director" not in dict(m.ROLES)
+        assert "director" not in vis.DEFAULT_MATRIX and "director" not in vis.PORTAL_PAGES
+        assert "owner" not in vis.PORTAL_PAGES and "principal" not in vis.PORTAL_PAGES
+        # Admin: institution ke sab modules full (platform modules super head ke)
+        for module in vis.MODULE_KEYS:
+            expected = "none" if module in ("institutions", "visibility") else "full"
+            assert vis.DEFAULT_MATRIX["admin"][module] == expected, module
+        # demo logins: sirf naye walay
+        for name in ["demo_superhead", "demo_admin", "demo_accountant",
+                     "demo_teacher", "demo_student", "demo_guardian"]:
+            assert User.objects.filter(username=name, is_active=True).exists(), name
+        for name in ["demo_owner", "demo_principal", "demo_director"]:
+            assert not User.objects.filter(username=name, is_active=True).exists(), name
+        # staff records mein director/principal nahi
+        assert not m.Staff.objects.filter(role_type__in=["director", "principal"]).exists()
+        # admin sab pages khol sakta hai, fees/payroll/lms samet
+        self._login("demo_admin")
+        for slug in ["dashboard", "students", "staff", "classes", "admissions",
+                     "attendance", "fees", "payroll", "timetable", "exams", "lms",
+                     "operations", "certificates", "announcements", "ai", "audit"]:
+            r = self.client.get(f"/portal/admin/{slug}/")
+            assert r.status_code == 200, (slug, r.status_code)
+
+    def test_subscription_status_math(self):
+        from datetime import timedelta
+        today = timezone.localdate()
+        def sub(end):
+            return m.Subscription(tenant=self.t, plan_name="Professional",
+                                  start_date=end - timedelta(days=30), end_date=end,
+                                  amount=Decimal("25000"))
+        assert sub(today + timedelta(days=20)).status == "active"
+        assert sub(today + timedelta(days=20)).days_remaining == 20
+        assert sub(today + timedelta(days=7)).status == "expiring_soon"
+        assert sub(today + timedelta(days=1)).status == "expiring_soon"
+        assert sub(today).status == "expiring_soon"
+        assert sub(today - timedelta(days=1)).status == "expired"
+        # seed misaalein: school expiring soon, academy active
+        school = m.Subscription.objects.get(tenant=self.t)
+        academy = m.Subscription.objects.get(tenant=self.t2)
+        assert school.status == "expiring_soon" and school.days_remaining == 1
+        assert academy.status == "active"
+
+    def test_auto_reminders_day_before_and_expiry_day_queued_honestly(self):
+        from datetime import timedelta
+        from django.test import override_settings
+        from core.subscriptions import ensure_auto_reminders
+        today = timezone.localdate()
+        # seed school sub ends tomorrow -> aaj day-before reminder banna chahiye
+        with override_settings(EMAIL_HOST=""):
+            created = ensure_auto_reminders(today=today)
+            kinds = {(r.tenant.slug, r.kind) for r in created}
+            assert ("demo-school-lahore", "auto_day_before") in kinds, kinds
+            reminder = m.SubscriptionReminder.objects.get(
+                tenant=self.t, kind="auto_day_before")
+            # email provider nahi -> queued, jhoota sent nahi
+            assert reminder.status == "queued"
+            assert "not configured" in reminder.provider_note
+            assert "pay your dues" in reminder.body.lower()
+            assert "Demo School Lahore" in reminder.body
+            # dobara chalane par duplicate nahi
+            assert ensure_auto_reminders(today=today) == []
+            # expiry walay din doosra reminder
+            created2 = ensure_auto_reminders(today=today + timedelta(days=1))
+            assert any(r.kind == "auto_expiry_day" for r in created2)
+        assert m.AuditEvent.objects.filter(tenant=self.t,
+                                           action="subscription.reminder.auto_day_before").exists()
+
+    def test_reminder_sends_only_when_email_configured(self):
+        from django.test import override_settings
+        from django.core import mail
+        from core.subscriptions import create_reminder
+        sub = m.Subscription.objects.get(tenant=self.t)
+        with override_settings(EMAIL_HOST="smtp.example.com",
+                               EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            reminder = create_reminder(sub, kind="manual")
+            assert reminder.status == "sent" and reminder.sent_at is not None
+            assert len(mail.outbox) == 1
+            assert mail.outbox[0].to == [sub.contact_email]
+
+    def test_super_head_subscription_page_edit_renew_send(self):
+        from datetime import timedelta
+        self._login("demo_superhead")
+        r = self.client.get("/portal/super-head/subscriptions/")
+        assert r.status_code == 200
+        body = r.content.decode()
+        assert "Demo School Lahore" in body and "Expiring Soon" in body
+        assert "Demo Academy Karachi" in body and "Active" in body
+        assert "Send Reminder" in body and "Queued" in body  # auto reminder queue mein
+        assert "not" in body.lower() and "actually emailed" in body
+        sub = m.Subscription.objects.get(tenant=self.t)
+        # manual reminder -> queued (provider nahi), audit record
+        r = self.client.post("/portal/super-head/subscriptions/",
+                             {"action": "send-reminder", "subscription": sub.pk}, follow=True)
+        assert b"QUEUED" in r.content
+        assert m.SubscriptionReminder.objects.filter(tenant=self.t, kind="manual",
+                                                     status="queued").exists()
+        # renew: nayi end date
+        new_end = timezone.localdate() + timedelta(days=40)
+        r = self.client.post("/portal/super-head/subscriptions/",
+                             {"action": "renew", "subscription": sub.pk,
+                              "new_end_date": str(new_end)})
+        assert r.status_code == 302
+        sub.refresh_from_db()
+        assert sub.end_date == new_end and sub.status == "active"
+        assert m.AuditEvent.objects.filter(tenant=self.t, action="subscription.renew").exists()
+        # dashboard par alert gaya (ab active hai)
+        r = self.client.get("/portal/super-head/dashboard/")
+        assert b"Subscription Alerts" not in r.content
+        # admin subscriptions page nahi khol sakta
+        self._login("demo_admin")
+        assert self.client.get("/portal/admin/subscriptions/").status_code in (403, 404)
+        assert self.client.get("/portal/super-head/subscriptions/").status_code == 403
+
+    def test_expired_subscription_banner_for_admin_not_student(self):
+        from datetime import timedelta
+        sub = m.Subscription.objects.get(tenant=self.t)
+        sub.end_date = timezone.localdate() - timedelta(days=2)
+        sub.save(update_fields=["end_date"])
+        assert sub.status == "expired"
+        self._login("demo_admin")
+        r = self.client.get("/portal/admin/dashboard/")
+        assert b"subscription expired" in r.content.lower()
+        assert b"pay your dues" in r.content.lower()
+        # data band nahi: admin pages phir bhi khulte hain
+        assert self.client.get("/portal/admin/students/").status_code == 200
+        # student portal untouched: banner nahi
+        self._login("demo_student")
+        r = self.client.get("/portal/student/dashboard/")
+        assert b"subscription expired" not in r.content.lower()
+        # super head dashboard par expired alert
+        self._login("demo_superhead")
+        r = self.client.get("/portal/super-head/dashboard/")
+        assert b"Subscription Alerts" in r.content and b"Expired" in r.content
+
+    def test_subscription_visible_only_to_admin_and_super_head(self):
+        # Expired subscription: warning sirf Admin ko, baqiyon ko kuch nahi.
+        from datetime import timedelta
+        sub = m.Subscription.objects.get(tenant=self.t)
+        sub.end_date = timezone.localdate() - timedelta(days=2)
+        sub.amount = Decimal("25000")
+        sub.save(update_fields=["end_date", "amount"])
+        # Admin: banner nazar aata hai
+        self._login("demo_admin")
+        r = self.client.get("/portal/admin/dashboard/")
+        assert b"subscription expired" in r.content.lower()
+        # Teacher / Accountant / Student / Guardian: na banner, na raqam, na menu
+        for username, home in [("demo_teacher", "/portal/teacher/dashboard/"),
+                               ("demo_accountant", "/portal/accountant/dashboard/"),
+                               ("demo_student", "/portal/student/dashboard/"),
+                               ("demo_guardian", "/portal/guardian/dashboard/")]:
+            self._login(username)
+            body = self.client.get(home).content.decode().lower()
+            assert "subscription expired" not in body, username
+            assert "subscriptions" not in body, username
+            assert "pay your dues" not in body, username
+            # direct URL se subscription page bhi band
+            assert self.client.get("/portal/super-head/subscriptions/").status_code == 403, username
+            portal = home.split("/")[2]
+            assert self.client.get(f"/portal/{portal}/subscriptions/").status_code in (403, 404), username
+        # Super Head: poora page khulta hai
+        self._login("demo_superhead")
+        r = self.client.get("/portal/super-head/subscriptions/")
+        assert r.status_code == 200 and b"25,000" in r.content

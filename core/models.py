@@ -5,7 +5,10 @@ from django.core.exceptions import ValidationError
 from decimal import Decimal
 import uuid
 
-ROLES=[("super_head","Super Head"),("director","Director"),("owner","Owner"),("admin","Admin"),("principal","Principal"),("accountant","Accountant"),("teacher","Teacher"),("student","Student"),("guardian","Guardian")]
+# Ali ka faisla (27 Dec 2026): Owner, Principal aur Admin ek hi banda hai ->
+# ek hi "admin" management role/portal. Director role khatam. Super Head = Ali.
+ROLES=[("super_head","Super Head"),("admin","Admin"),("accountant","Accountant"),("teacher","Teacher"),("student","Student"),("guardian","Guardian")]
+LEGACY_ROLE_MAP={"owner":"admin","principal":"admin","director":"admin"}
 
 class Plan(models.Model):
     name=models.CharField(max_length=60,unique=True)
@@ -85,7 +88,7 @@ class Subject(TenantOwned):
     class Meta: unique_together=("tenant","code")
 class Staff(TenantOwned):
     user=models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name="staff_profiles")
-    full_name=models.CharField(max_length=120); role_type=models.CharField(max_length=20,choices=[("teacher","Teacher"),("admin","Admin"),("accountant","Accountant"),("principal","Principal"),("director","Director"),("other","Other")],default="teacher")
+    full_name=models.CharField(max_length=120); role_type=models.CharField(max_length=20,choices=[("teacher","Teacher"),("admin","Admin"),("accountant","Accountant"),("other","Other")],default="teacher")
     email=models.EmailField(blank=True); phone=models.CharField(max_length=30,blank=True)
     department=models.CharField(max_length=80,blank=True); subject=models.CharField(max_length=80,blank=True,help_text="Main subject taught (teachers)")
     def __str__(self): return self.full_name
@@ -733,3 +736,50 @@ class RoleVisibility(models.Model):
     updated_at=models.DateTimeField(auto_now=True)
     class Meta: unique_together=("role","module"); ordering=["role","module"]
     def __str__(self): return f"{self.role} / {self.module} = {self.level}"
+
+
+# ---------------- Subscriptions (Super Head / Ali) ----------------
+class Subscription(TenantOwned):
+    """One institution's EduCore subscription period, managed by Super Head."""
+    plan_name=models.CharField(max_length=80,default="Professional")
+    start_date=models.DateField(); end_date=models.DateField()
+    amount=models.DecimalField(max_digits=12,decimal_places=2,default=Decimal("0.00"))
+    currency=models.CharField(max_length=3,default="PKR")
+    contact_email=models.EmailField(blank=True,help_text="Institution email for expiry reminders")
+    notes=models.TextField(blank=True)
+    class Meta: ordering=["end_date","id"]
+    def __str__(self): return f"{self.tenant.name} — {self.plan_name} till {self.end_date}"
+    @property
+    def days_remaining(self):
+        return (self.end_date-timezone.localdate()).days
+    @property
+    def status(self):
+        d=self.days_remaining
+        if d<0: return "expired"
+        if d<=7: return "expiring_soon"
+        return "active"
+    @property
+    def status_label(self):
+        return {"active":"Active","expiring_soon":"Expiring Soon","expired":"Expired"}[self.status]
+    def clean(self):
+        super().clean()
+        if self.start_date and self.end_date and self.end_date<self.start_date:
+            raise ValidationError("Subscription end date cannot be before the start date.")
+        if self.amount is not None and self.amount<0:
+            raise ValidationError("Subscription amount cannot be negative.")
+
+class SubscriptionReminder(TenantOwned):
+    """Expiry reminder record. Honest state: 'queued' until a real email
+    provider is configured and the mail actually goes out ('sent')."""
+    subscription=models.ForeignKey(Subscription,on_delete=models.CASCADE,related_name="reminders")
+    kind=models.CharField(max_length=24,choices=[("manual","Manual"),("auto_day_before","Auto — 1 day before expiry"),("auto_expiry_day","Auto — expiry day")],default="manual")
+    recipient=models.EmailField(blank=True)
+    subject=models.CharField(max_length=200); body=models.TextField()
+    status=models.CharField(max_length=10,choices=[("queued","Queued"),("sent","Sent"),("failed","Failed")],default="queued")
+    provider_note=models.CharField(max_length=255,blank=True)
+    scheduled_for=models.DateField(default=timezone.localdate)
+    sent_at=models.DateTimeField(null=True,blank=True)
+    created_by=models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name="subscription_reminders")
+    dedupe_key=models.CharField(max_length=80,unique=True,null=True,blank=True)
+    class Meta: ordering=["-created_at","-id"]
+    def __str__(self): return f"Reminder {self.kind} for {self.subscription} ({self.status})"

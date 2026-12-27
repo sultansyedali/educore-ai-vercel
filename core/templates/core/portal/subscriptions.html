@@ -1,0 +1,116 @@
+{% extends "core/portal/base.html" %}{% load humanize %}
+{% block content %}
+{% if undo_id %}
+<div class="msg success no-print" style="display:flex;align-items:center;gap:12px">
+  <span>Subscription removed. Mistake?</span>
+  <form method="post" style="display:inline">{% csrf_token %}
+    <input type="hidden" name="action" value="undo-delete">
+    <input type="hidden" name="subscription" value="{{ undo_id }}">
+    <button class="btn small" type="submit">Undo</button></form>
+</div>
+{% endif %}
+
+{% if not email_configured %}
+<div class="msg error">Email provider is not connected yet, so reminders are saved as <b>Queued</b> records and are <b>not</b> actually emailed. Connect SMTP (EMAIL_HOST) and they will send for real. Nothing here falsely says "sent".</div>
+{% endif %}
+
+<div class="card">
+  <h3>Subscriptions <span class="sub">— expiry se 1 din pehle aur expiry walay din reminder khud banta hai</span></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Institution</th><th>Plan</th><th>Start</th><th>End</th><th>Days Left</th><th>Amount</th><th>Status</th><th>Contact Email</th><th class="no-print">Actions</th></tr>
+    {% for row in rows %}
+    <tr>
+      <td><b style="color:#fff">{{ row.tenant.name }}</b><div style="color:var(--muted);font-size:12px">{{ row.students }} students</div></td>
+      {% if row.subscription %}
+      <td>{{ row.subscription.plan_name }}</td>
+      <td>{{ row.subscription.start_date|date:"d M Y" }}</td>
+      <td>{{ row.subscription.end_date|date:"d M Y" }}</td>
+      <td>{% if row.subscription.days_remaining < 0 %}<span class="pill red">{{ row.subscription.days_remaining }} (overdue)</span>{% elif row.subscription.days_remaining <= 7 %}<span class="pill orange">{{ row.subscription.days_remaining }}</span>{% else %}<span class="pill green">{{ row.subscription.days_remaining }}</span>{% endif %}</td>
+      <td>{{ row.subscription.currency }} {{ row.subscription.amount|intcomma }}</td>
+      <td>{% if row.subscription.status == "active" %}<span class="pill green">Active</span>{% elif row.subscription.status == "expiring_soon" %}<span class="pill orange">Expiring Soon</span>{% else %}<span class="pill red">Expired</span>{% endif %}</td>
+      <td>{{ row.subscription.contact_email|default:"—" }}</td>
+      <td class="no-print" style="white-space:nowrap">
+        <form method="post" style="display:inline">{% csrf_token %}
+          <input type="hidden" name="action" value="send-reminder">
+          <input type="hidden" name="subscription" value="{{ row.subscription.pk }}">
+          <button class="btn small" type="submit">Send Reminder</button></form>
+        <a class="btn small ghost" href="#edit-{{ row.subscription.pk }}">Edit</a>
+        <form method="post" style="display:inline">{% csrf_token %}
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="subscription" value="{{ row.subscription.pk }}">
+          <button class="btn small danger" type="submit" onclick="return confirm('Remove subscription for {{ row.tenant.name }}? You can undo right after.')">Remove</button></form>
+      </td>
+      {% else %}
+      <td colspan="7"><span class="pill gray">No subscription yet — add one below</span></td>
+      <td class="no-print"></td>
+      {% endif %}
+    </tr>
+    {% if row.subscription %}
+    <tr id="edit-{{ row.subscription.pk }}"><td colspan="9">
+      <form method="post" class="form-grid">{% csrf_token %}
+        <input type="hidden" name="action" value="edit">
+        <input type="hidden" name="subscription" value="{{ row.subscription.pk }}">
+        <input type="hidden" name="institution" value="{{ row.tenant.pk }}">
+        <div class="field"><label class="f">Plan</label><input type="text" name="plan_name" value="{{ row.subscription.plan_name }}"></div>
+        <div class="field"><label class="f">Contact Email</label><input type="email" name="contact_email" value="{{ row.subscription.contact_email }}"></div>
+        <div class="field"><label class="f">Start Date</label><input type="date" name="start_date" value="{{ row.subscription.start_date|date:'Y-m-d' }}"></div>
+        <div class="field"><label class="f">End Date</label><input type="date" name="end_date" value="{{ row.subscription.end_date|date:'Y-m-d' }}"></div>
+        <div class="field"><label class="f">Amount (PKR)</label><input type="number" step="0.01" name="amount" value="{{ row.subscription.amount }}"></div>
+        <div class="field"><label class="f">Notes</label><input type="text" name="notes" value="{{ row.subscription.notes }}"></div>
+        <div class="field"><button class="btn small" type="submit">Save Changes</button></div>
+      </form>
+      <form method="post" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">{% csrf_token %}
+        <input type="hidden" name="action" value="renew">
+        <input type="hidden" name="subscription" value="{{ row.subscription.pk }}">
+        <div class="field" style="margin:0"><label class="f">Renew — New End Date</label>
+          <input type="date" name="new_end_date" required></div>
+        <button class="btn small" type="submit">Renew / Extend</button>
+      </form>
+    </td></tr>
+    {% endif %}
+    {% empty %}<tr><td colspan="9"><div class="empty">No institutions yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+
+<div class="card">
+  <h3>Add Subscription</h3>
+  <form method="post" class="form-grid">{% csrf_token %}
+    <input type="hidden" name="action" value="add">
+    <div class="field"><label class="f">Institution</label>
+      <select name="institution" required>
+        {% for inst in institutions %}<option value="{{ inst.pk }}">{{ inst.name }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label class="f">Plan</label>
+      <input type="text" name="plan_name" list="planlist" value="Professional" required>
+      <datalist id="planlist">{% for p in plans %}<option value="{{ p.name }}">{% endfor %}</datalist></div>
+    <div class="field"><label class="f">Start Date (khareedne ki tareekh)</label><input type="date" name="start_date" required></div>
+    <div class="field"><label class="f">End Date (khatam honay ki tareekh)</label><input type="date" name="end_date" required></div>
+    <div class="field"><label class="f">Amount (PKR)</label><input type="number" step="0.01" name="amount" value="25000" required></div>
+    <div class="field"><label class="f">Contact Email (reminder yahan jayega)</label><input type="email" name="contact_email" placeholder="school@example.com"></div>
+    <div class="field"><label class="f">Notes</label><input type="text" name="notes"></div>
+    <div class="field"><button class="btn" type="submit">+ Add Subscription</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <h3>Reminder History <span class="sub">— Queued matlab abhi email nahi gayi, Sent matlab asal email gayi</span></h3>
+  <div class="table-wrap"><table>
+    <tr><th>When</th><th>Institution</th><th>Type</th><th>To</th><th>Status</th><th>Note</th><th class="no-print"></th></tr>
+    {% for r in reminders %}
+    <tr>
+      <td>{{ r.created_at|date:"d M Y, h:i A" }}</td>
+      <td>{{ r.tenant.name }}</td>
+      <td>{{ r.get_kind_display }}</td>
+      <td>{{ r.recipient|default:"—" }}</td>
+      <td>{% if r.status == "sent" %}<span class="pill green">Sent</span>{% elif r.status == "failed" %}<span class="pill red">Failed</span>{% else %}<span class="pill orange">Queued</span>{% endif %}</td>
+      <td style="font-size:12.5px;color:var(--muted)">{{ r.provider_note }}</td>
+      <td class="no-print">{% if r.status != "sent" %}
+        <form method="post" style="display:inline">{% csrf_token %}
+          <input type="hidden" name="action" value="resend">
+          <input type="hidden" name="reminder" value="{{ r.pk }}">
+          <button class="btn small ghost" type="submit">Send Now</button></form>{% endif %}</td>
+    </tr>
+    {% empty %}<tr><td colspan="7"><div class="empty">No reminders yet. Expiry se 1 din pehle aur expiry walay din reminder khud ban jayega.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

@@ -45,11 +45,21 @@ def _shell(request, portal, slug, title):
         announcements = list(m.Announcement.objects.filter(tenant=tenant, is_deleted=False).order_by("-created_at")[:5])
         bell = m.Announcement.objects.filter(tenant=tenant, is_deleted=False).count()
         bell += m.Event.objects.filter(tenant=tenant, is_deleted=False, starts_at__gte=timezone.now()).count()
+    subscription_banner = None
+    # Subscription sirf Admin + Super Head ko nazar aye (Ali, 27 Dec 2026):
+    # teacher/accountant/student/guardian ko banner bhi nahi.
+    if tenant is not None and role == "admin":
+        from .subscriptions import current_subscription
+        sub = current_subscription(tenant)
+        if sub is not None and sub.status in ("expired", "expiring_soon"):
+            subscription_banner = sub
     return {
+        "subscription_banner": subscription_banner,
         "portal": portal, "portal_title": vis.PORTAL_TITLES.get(portal, "Portal"),
         "role": role, "role_label": vis.ROLE_LABELS.get(role, role or ""),
         "tenant": tenant, "tenant_name": tenant.name if tenant else "EduCore AI",
-        "plan_name": tenant.plan.name if tenant and tenant.plan else "",
+        # Plan/subscription sirf Admin + Super Head ko (Ali, 27 Dec 2026)
+        "plan_name": tenant.plan.name if tenant and tenant.plan and role in ("admin", "super_head") else "",
         "display_name": display, "username": request.user.username,
         "initials": _initials(display), "menu": vis.menu_for(role, portal),
         "active_slug": slug, "page_title": title,
@@ -258,6 +268,8 @@ def dash_management(request, portal, tenant, role):
 
 
 def dash_super(request, portal, tenant, role):
+    from .subscriptions import ensure_auto_reminders, expiring_or_expired, current_subscription
+    ensure_auto_reminders(actor=request.user)
     ctx = _shell(request, portal, "dashboard", "Dashboard")
     institutions = []
     total_students = 0
@@ -268,8 +280,10 @@ def dash_super(request, portal, tenant, role):
         total_students += students
         total_revenue += Decimal(fees["collected"])
         institutions.append({"tenant": t, "students": students,
-                             "staff": m.Staff.objects.filter(tenant=t, is_deleted=False).count(), "fees": fees})
-    ctx.update({"institutions": institutions, "total_students": total_students,
+                             "staff": m.Staff.objects.filter(tenant=t, is_deleted=False).count(), "fees": fees,
+                             "subscription": current_subscription(t)})
+    ctx.update({"subscription_alerts": expiring_or_expired(),
+                "institutions": institutions, "total_students": total_students,
                 "total_revenue": total_revenue,
                 "audit": list(m.AuditEvent.objects.select_related("tenant", "actor").order_by("-created_at")[:8])})
     return render(request, "core/portal/dash_super.html", ctx)
@@ -277,9 +291,8 @@ def dash_super(request, portal, tenant, role):
 
 DASHBOARDS = {
     "student": dash_student, "guardian": dash_guardian, "teacher": dash_teacher,
-    "accountant": dash_accountant, "principal": dash_management,
-    "director": dash_management, "owner": dash_management,
-    "admin": dash_management, "super-head": dash_super,
+    "accountant": dash_accountant, "admin": dash_management,
+    "super-head": dash_super,
 }
 
 
@@ -509,7 +522,7 @@ def page_payroll(request, portal, tenant, role, slug="payroll"):
             m.AuditEvent.log(tenant, request.user, "payroll.generate", period)
             messages.success(request, f"Payslips generated for {period} ({len(slips)} staff).")
         elif action == "approve":
-            if role not in ("owner", "admin", "principal", "super_head"):
+            if role not in ("admin", "super_head"):
                 return _forbidden(request, portal, slug)
             if period.status == "draft":
                 period.status = "approved"
@@ -527,7 +540,7 @@ def page_payroll(request, portal, tenant, role, slug="payroll"):
     ctx.update({"periods": periods, "period": period, "payslips": slips,
                 "salaries": list(m.StaffSalary.objects.filter(tenant=tenant, is_deleted=False).select_related("staff").order_by("staff__full_name")),
                 "can_generate": vis.can_use(role, "payroll"),
-                "can_approve": role in ("owner", "admin", "principal", "super_head")})
+                "can_approve": role in ("admin", "super_head")})
     return render(request, "core/portal/payroll.html", ctx)
 
 
@@ -575,7 +588,7 @@ def page_results(request, portal, tenant, role):
 
 
 def page_exams(request, portal, tenant, role):
-    """Principal: compute / approve / publish results."""
+    """Admin: compute / approve / publish results."""
     if request.method == "POST":
         err = _require_full(request, portal, "exams", "exams")
         if err:
@@ -968,7 +981,8 @@ def page_institutions(request, portal, tenant, role):
     ctx = _shell(request, portal, "institutions", "Institutions")
     rows = []
     for t in m.Tenant.objects.filter(is_deleted=False).select_related("plan").order_by("name"):
-        rows.append({"tenant": t,
+        from .subscriptions import current_subscription
+        rows.append({"tenant": t, "subscription": current_subscription(t),
                      "students": m.Student.objects.filter(tenant=t, status="active").count(),
                      "staff": m.Staff.objects.filter(tenant=t).count(),
                      "fees": _fee_data(t),
@@ -1016,6 +1030,109 @@ def page_audit(request, portal, tenant, role):
     return render(request, "core/portal/audit.html", ctx)
 
 
+def page_subscriptions(request, portal, tenant, role):
+    """Super Head (Ali): har institution ki subscription + expiry reminders."""
+    from datetime import date as _date
+    from .subscriptions import (create_reminder, dispatch_reminder,
+                                ensure_auto_reminders, current_subscription,
+                                email_configured)
+    if role != "super_head":
+        return _forbidden(request, portal, "subscriptions")
+    ensure_auto_reminders(actor=request.user)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        def parse_date(raw):
+            try:
+                y, mo, d = [int(x) for x in (raw or "").split("-")]
+                return _date(y, mo, d)
+            except Exception:
+                return None
+        if action in ("add", "edit"):
+            inst = m.Tenant.objects.filter(pk=request.POST.get("institution"), is_deleted=False).first()
+            start, end = parse_date(request.POST.get("start_date")), parse_date(request.POST.get("end_date"))
+            try:
+                amount = Decimal(request.POST.get("amount") or "0")
+            except Exception:
+                amount = None
+            if inst is None or start is None or end is None or amount is None or end < start:
+                messages.error(request, "Please choose an institution and valid dates (end date after start date).")
+            else:
+                if action == "edit":
+                    sub = get_object_or_404(m.Subscription, pk=request.POST.get("subscription"))
+                    sub.tenant = inst
+                else:
+                    sub = m.Subscription(tenant=inst)
+                sub.plan_name = (request.POST.get("plan_name") or "Professional").strip()
+                sub.start_date, sub.end_date, sub.amount = start, end, amount
+                sub.contact_email = (request.POST.get("contact_email") or "").strip()
+                sub.notes = (request.POST.get("notes") or "").strip()
+                sub.is_deleted = False
+                sub.save()
+                inst.subscription_status = "active" if sub.status != "expired" else "suspended"
+                inst.save(update_fields=["subscription_status"])
+                m.AuditEvent.log(inst, request.user,
+                                 "subscription.create" if action == "add" else "subscription.update", sub)
+                messages.success(request, f"Subscription saved for {inst.name}: {sub.plan_name} till {end:%d %b %Y} ({sub.status_label}).")
+        elif action == "renew":
+            sub = get_object_or_404(m.Subscription, pk=request.POST.get("subscription"))
+            new_end = parse_date(request.POST.get("new_end_date"))
+            if new_end is None or new_end <= sub.end_date:
+                messages.error(request, "Renewal needs a new end date after the current end date.")
+            else:
+                sub.end_date = new_end
+                sub.save(update_fields=["end_date"])
+                sub.tenant.subscription_status = "active"
+                sub.tenant.save(update_fields=["subscription_status"])
+                m.AuditEvent.log(sub.tenant, request.user, "subscription.renew", sub)
+                messages.success(request, f"{sub.tenant.name} renewed till {new_end:%d %b %Y}.")
+        elif action == "send-reminder":
+            sub = get_object_or_404(m.Subscription, pk=request.POST.get("subscription"), is_deleted=False)
+            reminder = create_reminder(sub, kind="manual", actor=request.user)
+            if reminder.status == "sent":
+                messages.success(request, f"Reminder email sent to {reminder.recipient} for {sub.tenant.name}.")
+            else:
+                messages.success(request, f"Reminder for {sub.tenant.name} is QUEUED (not sent yet): {reminder.provider_note}")
+        elif action == "resend":
+            reminder = get_object_or_404(m.SubscriptionReminder, pk=request.POST.get("reminder"))
+            dispatch_reminder(reminder)
+            m.AuditEvent.log(reminder.tenant, request.user, "subscription.reminder.resend", reminder)
+            messages.success(request, f"Reminder status: {reminder.get_status_display()}. {reminder.provider_note}")
+        elif action == "delete":
+            sub = get_object_or_404(m.Subscription, pk=request.POST.get("subscription"), is_deleted=False)
+            sub.is_deleted = True
+            sub.deleted_at = timezone.now()
+            sub.save(update_fields=["is_deleted", "deleted_at"])
+            m.AuditEvent.log(sub.tenant, request.user, "subscription.delete", sub)
+            messages.success(request, f"Subscription removed for {sub.tenant.name}.")
+            return redirect(f"/portal/{portal}/subscriptions/?undo={sub.pk}")
+        elif action == "undo-delete":
+            sub = get_object_or_404(m.Subscription, pk=request.POST.get("subscription"))
+            sub.is_deleted = False
+            sub.deleted_at = None
+            sub.save(update_fields=["is_deleted", "deleted_at"])
+            m.AuditEvent.log(sub.tenant, request.user, "subscription.restore", sub)
+            messages.success(request, f"Subscription restored for {sub.tenant.name}.")
+        return redirect(f"/portal/{portal}/subscriptions/")
+    undo_id = request.GET.get("undo")
+    rows = []
+    for t in m.Tenant.objects.filter(is_deleted=False).order_by("name"):
+        rows.append({"tenant": t, "subscription": current_subscription(t),
+                     "students": m.Student.objects.filter(tenant=t, status="active", is_deleted=False).count()})
+    ctx = _shell(request, portal, "subscriptions", "Subscriptions")
+    ctx.update({
+        "rows": rows,
+        "institutions": list(m.Tenant.objects.filter(is_deleted=False).order_by("name")),
+        "plans": list(m.Plan.objects.all().order_by("name")),
+        "reminders": list(m.SubscriptionReminder.objects.select_related("tenant", "subscription")
+                          .order_by("-created_at")[:30]),
+        "email_configured": email_configured(),
+        "undo_id": undo_id,
+        "today": timezone.localdate(),
+    })
+    return render(request, "core/portal/subscriptions.html", ctx)
+
+
+
 PAGE_HANDLERS = {
     "students": page_students, "staff": page_staff, "admissions": page_admissions,
     "fees": page_fees, "invoices": page_invoices, "payments": page_payments,
@@ -1025,7 +1142,8 @@ PAGE_HANDLERS = {
     "lms": page_lms, "assignments": page_assignments, "operations": page_operations,
     "library": page_library, "hostel": page_hostel, "certificates": page_certificates,
     "announcements": page_announcements, "ai": page_ai, "profile": page_profile,
-    "institutions": page_institutions, "visibility": page_visibility, "audit": page_audit,
+    "institutions": page_institutions, "subscriptions": page_subscriptions,
+    "visibility": page_visibility, "audit": page_audit,
 }
 
 
@@ -1133,7 +1251,7 @@ def print_certificate(request, portal, cert_id):
         .replace("{serial_number}", cert.serial_number)
     return render(request, "core/portal/print_certificate.html", {
         "tenant": tenant, "cert": cert, "student": cert.student, "body": body,
-        "head_name": _staff_name(tenant, "director"), "principal_name": _staff_name(tenant, "principal"),
+        "head_name": _staff_name(tenant, "admin"), "principal_name": _staff_name(tenant, "admin"),
         "portal": portal})
 
 
@@ -1162,7 +1280,7 @@ def print_report_card(request, portal, student_id):
         "session": year.name if year else "",
         "remarks": remarks,
         "class_incharge": _staff_name(tenant, "teacher"),
-        "principal_name": _staff_name(tenant, "principal"),
+        "principal_name": _staff_name(tenant, "admin"),
         "portal": portal})
 
 

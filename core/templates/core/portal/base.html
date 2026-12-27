@@ -204,6 +204,19 @@ label.f{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.07
   <main class="main">
     <div class="breadcrumb"><a href="/portal/{{ portal }}/dashboard/">Home</a> &rsaquo; <b>{{ page_title }}</b></div>
     <h1 class="page">{{ page_title }}</h1>
+    {% if subscription_banner %}
+    <div class="msg error no-print">
+      {% if subscription_banner.status == "expired" %}
+      Your EduCore AI subscription expired on {{ subscription_banner.end_date|date:"d M Y" }}.
+      Please pay your dues ({{ subscription_banner.currency }} {{ subscription_banner.amount }}) to renew.
+      Your data is safe and the portal stays open — this is only a reminder.
+      {% else %}
+      Your EduCore AI subscription expires on {{ subscription_banner.end_date|date:"d M Y" }}
+      ({{ subscription_banner.days_remaining }} day{{ subscription_banner.days_remaining|pluralize }} left).
+      Please pay your dues ({{ subscription_banner.currency }} {{ subscription_banner.amount }}) to renew on time.
+      {% endif %}
+    </div>
+    {% endif %}
     {% for message in messages %}
     <div class="msg {{ message.tags }}">{{ message }}</div>
     {% endfor %}

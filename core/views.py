@@ -30,7 +30,7 @@ def get_tenant(request):
 
 def get_role(request,tenant):
     if is_super_head(request.user): return "super_head"
-    mem=m.Membership.objects.filter(user=request.user,tenant=tenant).first(); return mem.role if mem else None
+    mem=m.Membership.objects.filter(user=request.user,tenant=tenant).first(); return m.LEGACY_ROLE_MAP.get(mem.role,mem.role) if mem else None
 
 def guardian_children(request,tenant):
     """Students linked to the logged-in guardian account (empty if unlinked)."""
@@ -51,7 +51,7 @@ def teacher_section_ids(request,tenant):
     course_sections=m.CourseSpace.objects.filter(tenant=tenant,teacher=staff,is_deleted=False).values_list("section_id",flat=True)
     return sorted(set(slot_sections)|set(course_sections))
 
-WRITE_ROLES={"owner","admin","principal"}
+WRITE_ROLES={"admin"}
 class TenantViewSet(viewsets.ModelViewSet):
     permission_classes=[IsAuthenticated]
     def get_tenant(self): return get_tenant(self.request)
@@ -91,9 +91,9 @@ class AcademicYearViewSet(TenantViewSet): queryset=m.AcademicYear.objects.all();
 class GradeLevelViewSet(TenantViewSet): queryset=m.GradeLevel.objects.all(); serializer_class=sz.GradeLevelSerializer; search_fields=["name"]
 class SectionViewSet(TenantViewSet): queryset=m.Section.objects.all(); serializer_class=sz.SectionSerializer
 class SubjectViewSet(TenantViewSet): queryset=m.Subject.objects.all(); serializer_class=sz.SubjectSerializer; search_fields=["name","code"]
-class StaffViewSet(TenantViewSet): queryset=m.Staff.objects.all(); serializer_class=sz.StaffSerializer; search_fields=["full_name"]; write_roles={"owner","admin","principal"}
+class StaffViewSet(TenantViewSet): queryset=m.Staff.objects.all(); serializer_class=sz.StaffSerializer; search_fields=["full_name"]; write_roles={"admin"}
 class StudentViewSet(TenantViewSet):
-    queryset=m.Student.objects.all(); serializer_class=sz.StudentSerializer; search_fields=["full_name","admission_no"]; write_roles={"owner","admin","principal","teacher"}; matrix_module="students"
+    queryset=m.Student.objects.all(); serializer_class=sz.StudentSerializer; search_fields=["full_name","admission_no"]; write_roles={"admin","teacher"}; matrix_module="students"
     def get_queryset(self):
         t=self.get_tenant()
         if t is None: return self.queryset.none()
@@ -112,7 +112,7 @@ class StudentViewSet(TenantViewSet):
 class GuardianViewSet(TenantViewSet): queryset=m.Guardian.objects.all(); serializer_class=sz.GuardianSerializer; search_fields=["full_name"]
 class GuardianStudentLinkViewSet(TenantViewSet): queryset=m.GuardianStudentLink.objects.all(); serializer_class=sz.GuardianStudentLinkSerializer
 class AdmissionViewSet(TenantViewSet):
-    queryset=m.AdmissionApplication.objects.all(); serializer_class=sz.AdmissionApplicationSerializer; search_fields=["applicant_name"]; write_roles={"owner","admin","principal"}; matrix_module="admissions"
+    queryset=m.AdmissionApplication.objects.all(); serializer_class=sz.AdmissionApplicationSerializer; search_fields=["applicant_name"]; write_roles={"admin"}; matrix_module="admissions"
     @action(detail=True,methods=["post"])
     def convert(self,request,pk=None):
         app=self.get_object()
@@ -120,9 +120,9 @@ class AdmissionViewSet(TenantViewSet):
         except Exception as e: return Response({"detail":str(e)},status=400)
         m.AuditEvent.log(app.tenant,request.user,"admission.convert",student)
         return Response({"student_id":student.pk,"admission_no":student.admission_no,"status":app.status},status=200)
-class AttendanceSessionViewSet(TenantViewSet): queryset=m.AttendanceSession.objects.all(); serializer_class=sz.AttendanceSessionSerializer; write_roles={"owner","admin","principal","teacher"}; matrix_module="attendance"
+class AttendanceSessionViewSet(TenantViewSet): queryset=m.AttendanceSession.objects.all(); serializer_class=sz.AttendanceSessionSerializer; write_roles={"admin","teacher"}; matrix_module="attendance"
 class AttendanceRecordViewSet(TenantViewSet):
-    queryset=m.AttendanceRecord.objects.all(); serializer_class=sz.AttendanceRecordSerializer; write_roles={"owner","admin","principal","teacher"}; matrix_module="attendance"
+    queryset=m.AttendanceRecord.objects.all(); serializer_class=sz.AttendanceRecordSerializer; write_roles={"admin","teacher"}; matrix_module="attendance"
     def get_queryset(self):
         t=self.get_tenant()
         if t is None: return self.queryset.none()
@@ -138,10 +138,10 @@ class AttendanceRecordViewSet(TenantViewSet):
         if "status" in serializer.validated_data and serializer.instance.status!=serializer.validated_data["status"] and not serializer.validated_data.get("correction_reason",serializer.instance.correction_reason):
             from rest_framework.exceptions import ValidationError; raise ValidationError({"correction_reason":"Required when correcting attendance status."})
         super().perform_update(serializer)
-class FeeStructureViewSet(TenantViewSet): queryset=m.FeeStructure.objects.all(); serializer_class=sz.FeeStructureSerializer; write_roles={"owner","admin","accountant"}; matrix_module="fees"
-class FeeItemViewSet(TenantViewSet): queryset=m.FeeItem.objects.all(); serializer_class=sz.FeeItemSerializer; write_roles={"owner","admin","accountant"}; matrix_module="fees"
+class FeeStructureViewSet(TenantViewSet): queryset=m.FeeStructure.objects.all(); serializer_class=sz.FeeStructureSerializer; write_roles={"admin","accountant"}; matrix_module="fees"
+class FeeItemViewSet(TenantViewSet): queryset=m.FeeItem.objects.all(); serializer_class=sz.FeeItemSerializer; write_roles={"admin","accountant"}; matrix_module="fees"
 class InvoiceViewSet(TenantViewSet):
-    queryset=m.Invoice.objects.prefetch_related("lines","payments"); serializer_class=sz.InvoiceSerializer; write_roles={"owner","admin","accountant"}; matrix_module="fees"
+    queryset=m.Invoice.objects.prefetch_related("lines","payments"); serializer_class=sz.InvoiceSerializer; write_roles={"admin","accountant"}; matrix_module="fees"
     def get_queryset(self):
         t=self.get_tenant()
         if t is None: return self.queryset.none()
@@ -151,9 +151,9 @@ class InvoiceViewSet(TenantViewSet):
             return qs.filter(student=stu) if stu else qs.none()
         if role=="guardian": return qs.filter(student__in=guardian_children(self.request,t))
         return qs
-class InvoiceLineViewSet(TenantViewSet): queryset=m.InvoiceLine.objects.all(); serializer_class=sz.InvoiceLineSerializer; write_roles={"owner","admin","accountant"}; matrix_module="fees"
+class InvoiceLineViewSet(TenantViewSet): queryset=m.InvoiceLine.objects.all(); serializer_class=sz.InvoiceLineSerializer; write_roles={"admin","accountant"}; matrix_module="fees"
 class PaymentViewSet(TenantViewSet):
-    queryset=m.Payment.objects.all(); serializer_class=sz.PaymentSerializer; write_roles={"owner","admin","accountant"}; matrix_module="fees"
+    queryset=m.Payment.objects.all(); serializer_class=sz.PaymentSerializer; write_roles={"admin","accountant"}; matrix_module="fees"
     def get_queryset(self):
         t=self.get_tenant()
         if t is None: return self.queryset.none()
@@ -169,7 +169,7 @@ class PaymentViewSet(TenantViewSet):
             from rest_framework.exceptions import ValidationError; raise ValidationError("Invoice belongs to another tenant.")
         super().perform_create(serializer)
 class ReceiptViewSet(TenantViewSet):
-    queryset=m.Receipt.objects.all(); serializer_class=sz.ReceiptSerializer; write_roles={"owner","admin","accountant"}; matrix_module="fees"
+    queryset=m.Receipt.objects.all(); serializer_class=sz.ReceiptSerializer; write_roles={"admin","accountant"}; matrix_module="fees"
     def get_queryset(self):
         t=self.get_tenant()
         if t is None: return self.queryset.none()
@@ -179,12 +179,12 @@ class ReceiptViewSet(TenantViewSet):
             return qs.filter(payment__invoice__student=stu) if stu else qs.none()
         if role=="guardian": return qs.filter(payment__invoice__student__in=guardian_children(self.request,t))
         return qs
-class AnnouncementViewSet(TenantViewSet): queryset=m.Announcement.objects.all(); serializer_class=sz.AnnouncementSerializer; search_fields=["title"]; write_roles={"owner","admin","principal","director","teacher"}; matrix_module="announcements"
+class AnnouncementViewSet(TenantViewSet): queryset=m.Announcement.objects.all(); serializer_class=sz.AnnouncementSerializer; search_fields=["title"]; write_roles={"admin","teacher"}; matrix_module="announcements"
 # --- Timetable ---
 class RoomViewSet(TenantViewSet): queryset=m.Room.objects.all(); serializer_class=sz.RoomSerializer; search_fields=["name","code"]
-class TeacherAvailabilityViewSet(TenantViewSet): queryset=m.TeacherAvailability.objects.all(); serializer_class=sz.TeacherAvailabilitySerializer; write_roles={"owner","admin","principal","teacher"}
+class TeacherAvailabilityViewSet(TenantViewSet): queryset=m.TeacherAvailability.objects.all(); serializer_class=sz.TeacherAvailabilitySerializer; write_roles={"admin","teacher"}
 class TimetableSlotViewSet(TenantViewSet):
-    queryset=m.TimetableSlot.objects.select_related("section","subject","teacher","room").all(); serializer_class=sz.TimetableSlotSerializer; write_roles={"owner","admin","principal"}; matrix_module="timetable"
+    queryset=m.TimetableSlot.objects.select_related("section","subject","teacher","room").all(); serializer_class=sz.TimetableSlotSerializer; write_roles={"admin"}; matrix_module="timetable"
     def perform_create(self,serializer):
         t=self.get_tenant()
         for field in ("section","subject","teacher","room"):
@@ -192,10 +192,10 @@ class TimetableSlotViewSet(TenantViewSet):
             if obj is not None and getattr(obj,"tenant_id",None)!=t.id:
                 from rest_framework.exceptions import ValidationError; raise ValidationError(f"{field} belongs to another tenant.")
         super().perform_create(serializer)
-class SalaryComponentViewSet(TenantViewSet): queryset=m.SalaryComponent.objects.all(); serializer_class=sz.SalaryComponentSerializer; write_roles={"owner","admin","accountant"}; matrix_module="payroll"
-class StaffSalaryViewSet(TenantViewSet): queryset=m.StaffSalary.objects.all(); serializer_class=sz.StaffSalarySerializer; write_roles={"owner","admin","accountant"}; matrix_module="payroll"
+class SalaryComponentViewSet(TenantViewSet): queryset=m.SalaryComponent.objects.all(); serializer_class=sz.SalaryComponentSerializer; write_roles={"admin","accountant"}; matrix_module="payroll"
+class StaffSalaryViewSet(TenantViewSet): queryset=m.StaffSalary.objects.all(); serializer_class=sz.StaffSalarySerializer; write_roles={"admin","accountant"}; matrix_module="payroll"
 class PayrollPeriodViewSet(TenantViewSet):
-    queryset=m.PayrollPeriod.objects.all(); serializer_class=sz.PayrollPeriodSerializer; write_roles={"owner","admin","accountant","principal"}; matrix_module="payroll"; matrix_write_exceptions={"principal"}
+    queryset=m.PayrollPeriod.objects.all(); serializer_class=sz.PayrollPeriodSerializer; write_roles={"admin","accountant"}; matrix_module="payroll"; matrix_write_exceptions=set()
     @action(detail=True,methods=["post"])
     def generate(self,request,pk=None):
         period=self.get_object(); slips=period.generate_payslips()
@@ -231,13 +231,13 @@ def timetable_by_section(request,section_id):
     for slot in slots: grid[str(slot.weekday)].append(sz.TimetableSlotSerializer(slot).data)
     return Response({"section_id":section.pk,"grade":section.grade.name,"section":section.name,"grid":grid,"slots":sz.TimetableSlotSerializer(slots,many=True).data})
 # --- Phase 3: Exams & Results ---
-class GradeScaleViewSet(TenantViewSet): queryset=m.GradeScale.objects.prefetch_related("bands"); serializer_class=sz.GradeScaleSerializer; write_roles={"owner","admin","principal"}
-class GradeBandViewSet(TenantViewSet): queryset=m.GradeBand.objects.all(); serializer_class=sz.GradeBandSerializer; write_roles={"owner","admin","principal"}
+class GradeScaleViewSet(TenantViewSet): queryset=m.GradeScale.objects.prefetch_related("bands"); serializer_class=sz.GradeScaleSerializer; write_roles={"admin"}
+class GradeBandViewSet(TenantViewSet): queryset=m.GradeBand.objects.all(); serializer_class=sz.GradeBandSerializer; write_roles={"admin"}
 class ExamViewSet(TenantViewSet):
-    queryset=m.Exam.objects.all(); serializer_class=sz.ExamSerializer; search_fields=["name"]; write_roles={"owner","admin","principal","teacher"}; matrix_module="exams"
+    queryset=m.Exam.objects.all(); serializer_class=sz.ExamSerializer; search_fields=["name"]; write_roles={"admin","teacher"}; matrix_module="exams"
     def _require_result_manager(self):
         role=get_role(self.request,self.get_tenant())
-        if role not in ("owner","admin","principal","super_head"):
+        if role not in ("admin","super_head"):
             from rest_framework.exceptions import PermissionDenied; raise PermissionDenied("Only Owner/Admin/Principal can approve or publish results.")
     @action(detail=True,methods=["post"],url_path="compute-results")
     def compute_results(self,request,pk=None):
@@ -262,7 +262,7 @@ class ExamViewSet(TenantViewSet):
         m.AuditEvent.log(exam.tenant,request.user,"exam.publish_results",exam)
         return Response({"exam_id":exam.pk,"results_published":n,"status":"published"})
 class ExamSubjectViewSet(TenantViewSet):
-    queryset=m.ExamSubject.objects.select_related("exam","subject","section").all(); serializer_class=sz.ExamSubjectSerializer; write_roles={"owner","admin","principal","teacher"}
+    queryset=m.ExamSubject.objects.select_related("exam","subject","section").all(); serializer_class=sz.ExamSubjectSerializer; write_roles={"admin","teacher"}
     def perform_create(self,serializer):
         t=self.get_tenant()
         for field in ("exam","subject","section"):
@@ -271,7 +271,7 @@ class ExamSubjectViewSet(TenantViewSet):
                 from rest_framework.exceptions import ValidationError; raise ValidationError(f"{field} belongs to another tenant.")
         super().perform_create(serializer)
 class MarkViewSet(TenantViewSet):
-    queryset=m.Mark.objects.select_related("exam_subject","student").all(); serializer_class=sz.MarkSerializer; write_roles={"owner","admin","principal","teacher"}; matrix_module="exams"
+    queryset=m.Mark.objects.select_related("exam_subject","student").all(); serializer_class=sz.MarkSerializer; write_roles={"admin","teacher"}; matrix_module="exams"
     def get_queryset(self):
         t=self.get_tenant()
         if t is None: return self.queryset.none()
@@ -329,7 +329,7 @@ class StudentResultViewSet(TenantViewSet):
             "passed":result.passed,"rank":result.rank,"status":result.status})
 
 # --- Phase 4: LMS & Assignments ---
-LMS_WRITE={"owner","admin","principal","teacher"}
+LMS_WRITE={"admin","teacher"}
 def own_student(request,tenant):
     """The Student record linked to the logged-in user (Student.user), if any."""
     if tenant is None or not request.user.is_authenticated: return None
@@ -384,7 +384,7 @@ class AssignmentViewSet(TenantViewSet):
         t=self.get_tenant(); obj=serializer.save(tenant=t,created_by=self.request.user); m.AuditEvent.log(t,self.request.user,"create",obj)
 class SubmissionViewSet(TenantViewSet):
     queryset=m.Submission.objects.select_related("assignment","student").all(); serializer_class=sz.SubmissionSerializer; matrix_module="lms"
-    write_roles={"owner","admin","principal","teacher","student"}
+    write_roles={"admin","teacher","student"}
     def get_queryset(self):
         t=self.get_tenant()
         if t is None: return self.queryset.none()
@@ -465,7 +465,7 @@ class QuizQuestionViewSet(TenantViewSet):
         _check_related_tenant(self,serializer,("quiz",)); super().perform_create(serializer)
 class QuizAttemptViewSet(TenantViewSet):
     queryset=m.QuizAttempt.objects.select_related("quiz","student").all(); serializer_class=sz.QuizAttemptSerializer; matrix_module="lms"
-    write_roles={"owner","admin","principal","teacher","student"}
+    write_roles={"admin","teacher","student"}
     def get_queryset(self):
         t=self.get_tenant()
         if t is None: return self.queryset.none()
@@ -529,8 +529,8 @@ def lms_my_progress(request):
 # Exception: Teachers may issue and return library loans (librarian duty) —
 # they cannot manage vehicles, inventory, hostel or certificates.
 # Students only ever READ their own transport allocations, loans and certificates.
-OPS_WRITE={"owner","admin","principal"}
-OPS_LOAN_WRITE={"owner","admin","principal","teacher"}
+OPS_WRITE={"admin"}
+OPS_LOAN_WRITE={"admin","teacher"}
 class VehicleViewSet(TenantViewSet): queryset=m.Vehicle.objects.all(); serializer_class=sz.VehicleSerializer; write_roles=OPS_WRITE; search_fields=["registration","driver_name"]; matrix_module="operations"
 class TransportRouteViewSet(TenantViewSet): queryset=m.TransportRoute.objects.prefetch_related("stops"); serializer_class=sz.TransportRouteSerializer; write_roles=OPS_WRITE; search_fields=["name"]
 class RouteStopViewSet(TenantViewSet):
@@ -637,7 +637,7 @@ class IssuedCertificateViewSet(TenantViewSet):
     @action(detail=True,methods=["post"],url_path="revoke")
     def revoke(self,request,pk=None):
         role=get_role(request,self.get_tenant())
-        if role not in ("owner","admin","principal","super_head"):
+        if role not in ("admin","super_head"):
             return Response({"detail":"Only Owner/Admin/Principal can revoke a certificate."},status=403)
         cert=self.get_object()
         if cert.status=="revoked": return Response({"detail":"Certificate is already revoked."},status=400)
@@ -882,7 +882,7 @@ AI_INTENT_SOURCES={
     "payroll_summary":["Staff","PayrollPeriod","Payslip"],
     "library_overdue":["Loan","LibraryItem"],
 }
-AI_MANAGEMENT_ROLES={"owner","admin","principal","director","super_head"}
+AI_MANAGEMENT_ROLES={"admin","super_head"}
 def _ai_own_student(request,tenant):
     return own_student(request,tenant)
 def _ai_classify_question(question):
@@ -899,7 +899,7 @@ def _ai_permission(intent,role):
     """Return (allowed, reason). Personal data is denied rather than broadened."""
     if role in AI_MANAGEMENT_ROLES: return True,""
     if role=="teacher":
-        if intent=="payroll_summary": return False,"Payroll summaries are limited to Owner, Admin, Principal and Accountant."
+        if intent=="payroll_summary": return False,"Payroll summaries are limited to Admin and Accountant."
         return True,""
     if role=="accountant":
         if intent in ("attendance_summary","fee_summary","payroll_summary","library_overdue"): return True,""
@@ -1089,9 +1089,9 @@ def ai_at_risk(request):
 # Stub boundary: messages can be configured, rendered and queued locally.
 # Dispatch only changes the local record to "stubbed_not_sent". No provider
 # endpoint is contacted and no real message is ever claimed as sent.
-INTEGRATION_WRITE={"owner","admin","principal","accountant","teacher"}
+INTEGRATION_WRITE={"admin","accountant","teacher"}
 class IntegrationConfigViewSet(TenantViewSet):
-    queryset=m.IntegrationConfig.objects.all(); serializer_class=sz.IntegrationConfigSerializer; write_roles={"owner","admin"}
+    queryset=m.IntegrationConfig.objects.all(); serializer_class=sz.IntegrationConfigSerializer; write_roles={"admin"}
 class OutboundMessageViewSet(TenantViewSet):
     queryset=m.OutboundMessage.objects.select_related("student").all(); serializer_class=sz.OutboundMessageSerializer; write_roles=INTEGRATION_WRITE
     def create(self,request,*a,**k):
@@ -1104,9 +1104,9 @@ class OutboundMessageViewSet(TenantViewSet):
         data=sz.OutboundMessageSerializer(msg).data; data["delivery_state"]="not_sent"; data["note"]=msg.stub_note
         return Response(data,status=200)
 class EventViewSet(TenantViewSet):
-    queryset=m.Event.objects.all(); serializer_class=sz.EventSerializer; write_roles={"owner","admin","principal","teacher"}; search_fields=["title","attendees"]
+    queryset=m.Event.objects.all(); serializer_class=sz.EventSerializer; write_roles={"admin","teacher"}; search_fields=["title","attendees"]
 class QRAttendanceSessionViewSet(TenantViewSet):
-    queryset=m.QRAttendanceSession.objects.select_related("section","section__grade").all(); serializer_class=sz.QRAttendanceSessionSerializer; write_roles={"owner","admin","principal","teacher"}
+    queryset=m.QRAttendanceSession.objects.select_related("section","section__grade").all(); serializer_class=sz.QRAttendanceSessionSerializer; write_roles={"admin","teacher"}
     def perform_create(self,serializer):
         _check_related_tenant(self,serializer,("section",))
         t=self.get_tenant(); obj=serializer.save(tenant=t,created_by=self.request.user); m.AuditEvent.log(t,self.request.user,"qr.session.create",obj)
