@@ -29,6 +29,22 @@ class Membership(models.Model):
     role=models.CharField(max_length=20,choices=ROLES)
     class Meta: unique_together=("user","tenant")
 
+class LoginAttempt(models.Model):
+    """Every web/API login attempt, for account-based throttling + audit.
+
+    Counting is by account (username), not only IP, so distributed guessing
+    against one account is still slowed. No hard lock: progressive delay +
+    math CAPTCHA after repeated failures. On ephemeral SQLite this is
+    per-instance; with permanent PostgreSQL it becomes shared automatically.
+    """
+    user=models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name="login_attempts")
+    username=models.CharField(max_length=150,db_index=True)
+    ip_address=models.GenericIPAddressField(null=True,blank=True)
+    success=models.BooleanField(default=False)
+    created_at=models.DateTimeField(auto_now_add=True,db_index=True)
+    class Meta: ordering=["-created_at"]
+    def __str__(self): return f"{self.username} {'ok' if self.success else 'failed'} {self.created_at:%Y-%m-%d %H:%M}"
+
 class AuditEvent(models.Model):
     tenant=models.ForeignKey(Tenant,on_delete=models.CASCADE,related_name="audit_events",null=True,blank=True)
     actor=models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True)

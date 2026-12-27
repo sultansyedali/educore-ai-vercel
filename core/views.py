@@ -677,8 +677,15 @@ class TenantInfoViewSet(viewsets.ReadOnlyModelViewSet):
 @throttle_classes([ScopedRateThrottle])
 def login_view(request):
     request.throttle_scope="login"
-    user=authenticate(username=request.data.get("username"),password=request.data.get("password"))
-    if not user: return Response({"detail":"Invalid credentials."},status=401)
+    username=request.data.get("username") or ""
+    delay=_login_delay_seconds(_recent_login_fails(username))
+    if delay: _time.sleep(delay)
+    user=authenticate(username=username,password=request.data.get("password"))
+    if not user:
+        from django.contrib.auth.models import User as _User
+        _record_login_attempt(request,username,_User.objects.filter(username=username).first(),False)
+        return Response({"detail":"Invalid credentials."},status=401)
+    _record_login_attempt(request,username,user,True)
     login(request,user); return Response({"detail":"Logged in.","username":user.username})
 login_view.cls.throttle_scope="login"
 
@@ -726,45 +733,116 @@ def page_not_found(request, exception=None):
         if role: home = portal_home_url(role)
     return render(request,"core/404.html",{"home_url":home},status=404)
 
-WEB_LOGIN_MAX_FAILS=5
-WEB_LOGIN_LOCK_SECONDS=300
+# --- Login protection: account-based counting, progressive delay, math CAPTCHA ---
+# No hard lock (an attacker must not be able to lock a real user out).
+# Failures are counted per ACCOUNT in the database (LoginAttempt), so IP
+# rotation does not reset the count. After 3 failures: math CAPTCHA +
+# growing delay (1s, 2s, 4s ... capped). Token-bucket style cap: 10 account
+# failures / 15 min keeps CAPTCHA + max delay until the window passes.
+# NOTE: on ephemeral SQLite this is per-instance; permanent PostgreSQL
+# makes the count shared across instances automatically.
+import random as _random
+import time as _time
+from datetime import timedelta as _timedelta
 
-def _web_login_key(request,username):
-    ip=request.META.get("REMOTE_ADDR","unknown")
-    return f"web-login-fail:{ip}:{(username or '').strip().lower()}"
+LOGIN_CAPTCHA_AFTER = 3
+LOGIN_BUCKET_FAILS = 10
+LOGIN_WINDOW_MINUTES = 15
+LOGIN_MAX_DELAY_SECONDS = 16
 
-def _web_login_locked(request,username):
-    return cache.get(_web_login_key(request,username),0)>=WEB_LOGIN_MAX_FAILS
+def _client_ip(request):
+    return request.META.get("REMOTE_ADDR") or None
 
-def _web_login_record_failure(request,username):
-    key=_web_login_key(request,username)
-    try: cache.incr(key)
-    except ValueError: cache.set(key,1,timeout=WEB_LOGIN_LOCK_SECONDS)
+def _recent_login_fails(username):
+    """Failed attempts for this account since last success, within window."""
+    since = timezone.now() - _timedelta(minutes=LOGIN_WINDOW_MINUTES)
+    qs = m.LoginAttempt.objects.filter(username=(username or "").strip().lower(),
+                                       created_at__gte=since)
+    last_success = qs.filter(success=True).order_by("-created_at").first()
+    if last_success is not None:
+        qs = qs.filter(created_at__gt=last_success.created_at)
+    return qs.filter(success=False).count()
+
+def _login_delay_seconds(fails):
+    if fails < LOGIN_CAPTCHA_AFTER:
+        return 0
+    return min(2 ** (fails - LOGIN_CAPTCHA_AFTER), LOGIN_MAX_DELAY_SECONDS)
+
+def _record_login_attempt(request, username, user, success):
+    attempt = m.LoginAttempt.objects.create(
+        user=user, username=(username or "").strip().lower(),
+        ip_address=_client_ip(request), success=success)
+    tenant = None
+    if user is not None:
+        mem = m.Membership.objects.filter(user=user).select_related("tenant").first()
+        tenant = mem.tenant if mem else None
+    m.AuditEvent.log(tenant, user,
+                     "auth.login_success" if success else "auth.login_failed", attempt)
+    return attempt
+
+def _captcha_challenge(request, regenerate=False):
+    if regenerate or "captcha_a" not in request.session:
+        request.session["captcha_a"] = _random.randint(2, 9)
+        request.session["captcha_b"] = _random.randint(2, 9)
+    return request.session["captcha_a"], request.session["captcha_b"]
 
 @never_cache
 def web_login(request):
     """Real ERP login page (Django session auth). Generic errors only — no user enumeration."""
-    nxt=request.POST.get("next") or request.GET.get("next") or ""
+    nxt = request.POST.get("next") or request.GET.get("next") or ""
     if request.user.is_authenticated:
-        return redirect(nxt if nxt and url_has_allowed_host_and_scheme(nxt,allowed_hosts={request.get_host()}) else "/")
-    error=""
-    if request.method=="POST":
-        username=request.POST.get("username","")
+        return redirect(nxt if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}) else "/")
+    error = ""
+    captcha_required = bool(request.session.get("login_captcha_required"))
+    if request.method == "POST":
+        username = request.POST.get("username", "")
         password = request.POST.get("password", "")
-        if _web_login_locked(request,username):
-            error="Too many failed attempts. Please wait 5 minutes and try again."
+        fails = _recent_login_fails(username)
+        captcha_required = captcha_required or fails >= LOGIN_CAPTCHA_AFTER
+        delay = _login_delay_seconds(fails)
+        if delay:
+            _time.sleep(delay)
+        captcha_ok = True
+        if captcha_required:
+            expected = request.session.get("captcha_a", 0) + request.session.get("captcha_b", 0) \
+                if "captcha_a" in request.session else None
+            try:
+                given = int(request.POST.get("captcha_answer") or "")
+            except (TypeError, ValueError):
+                given = None
+            captcha_ok = expected is not None and given == expected
+        if not captcha_ok:
+            from django.contrib.auth.models import User as _User
+            _record_login_attempt(request, username,
+                                  _User.objects.filter(username=username).first(), False)
+            request.session["login_captcha_required"] = True
+            _captcha_challenge(request, regenerate=True)
+            captcha_required = True
+            error = "Please solve the small maths question below, then try again."
         else:
             user = authenticate(request, username=username, password=password)
             if user is not None and user.is_active:
-                cache.delete(_web_login_key(request,username))
-                login(request,user)
-                return redirect(nxt if nxt and url_has_allowed_host_and_scheme(nxt,allowed_hosts={request.get_host()}) else "/")
-            _web_login_record_failure(request,username)
-            if _web_login_locked(request,username):
-                error="Too many failed attempts. Please wait 5 minutes and try again."
-            else:
-                error="Invalid username or password."
-    return render(request,"core/login.html",{"error":error,"next":nxt})
+                _record_login_attempt(request, username, user, True)
+                request.session.pop("login_captcha_required", None)
+                request.session.pop("captcha_a", None)
+                request.session.pop("captcha_b", None)
+                login(request, user)
+                return redirect(nxt if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}) else "/")
+            from django.contrib.auth.models import User as _User
+            _record_login_attempt(request, username,
+                                  _User.objects.filter(username=username).first(), False)
+            if _recent_login_fails(username) >= LOGIN_CAPTCHA_AFTER:
+                request.session["login_captcha_required"] = True
+                _captcha_challenge(request, regenerate=True)
+                captcha_required = True
+            error = "Invalid username or password."
+    captcha_a = captcha_b = None
+    if captcha_required:
+        captcha_a, captcha_b = _captcha_challenge(request)
+    return render(request, "core/login.html",
+                  {"error": error, "next": nxt, "captcha_required": captcha_required,
+                   "captcha_a": captcha_a, "captcha_b": captcha_b})
+
 
 def web_logout(request):
     auth_logout(request)

@@ -859,14 +859,19 @@ class WebAuthTests(TestCase):
         assert r.status_code==302 and r.headers.get("Location","").startswith("/login/"), r.status_code
         assert self.client.get("/").status_code==302
     def test_web_login_throttle_locks_after_five_failures(self):
-        for i in range(5):
-            r=self.client.post("/login/",{"username":"web_owner","password":"WrongPass@999"})
-            assert r.status_code==200, (i, r.status_code)
-        # 6th attempt — even with the CORRECT password — is locked out
-        r6=self.client.post("/login/",{"username":"web_owner","password":"<redacted>"})
-        assert r6.status_code==200, r6.status_code
-        assert "Too many failed attempts" in r6.content.decode()
-        assert self.client.get("/").status_code==302
+        # No hard lock anymore: after repeated failures a math CAPTCHA is
+        # required, and the correct password + CAPTCHA still gets in.
+        from unittest.mock import patch
+        with patch("core.views._time.sleep"):
+            for i in range(5):
+                r=self.client.post("/login/",{"username":"web_owner","password":"WrongPass@999"})
+                assert r.status_code==200, (i, r.status_code)
+            assert "Quick check" in r.content.decode()
+            r6=self.client.post("/login/",{"username":"web_owner","password":"<redacted>"})
+            assert r6.status_code==200 and self.client.get("/").status_code==302
+            answer=self.client.session["captcha_a"]+self.client.session["captcha_b"]
+            r7=self.client.post("/login/",{"username":"web_owner","password":"<redacted>","captcha_answer":str(answer)})
+            assert r7.status_code==302, r7.status_code
     def test_anonymous_api_endpoints_still_blocked(self):
         for path in ["/api/v1/students/","/api/v1/payslips/","/api/v1/certificates/","/api/v1/integrations/configs/"]:
             r=self.client.get(path)
@@ -1147,3 +1152,41 @@ class PrintableDocumentTests(TestCase):
         assert _amount_in_words(Decimal("17000"))=="Seventeen Thousand Rupees Only"
         assert _amount_in_words(Decimal("122000"))=="One Lakh Twenty Two Thousand Rupees Only"
         assert _amount_in_words(Decimal("0"))=="Zero Rupees Only"
+
+class LoginProtectionTests(TestCase):
+    def setUp(self):
+        _cache.clear()
+        self.plan=m.Plan.objects.create(name="LoginPlan",max_students=100,max_staff=50)
+        self.t1=m.Tenant.objects.create(name="Login School",slug="login-school",plan=self.plan,subscription_status="active")
+        self.user=User.objects.create_user("login_user",password="LoginPass@12345")
+        m.Membership.objects.create(user=self.user,tenant=self.t1,role="principal")
+
+    def test_delay_and_captcha_trigger_and_reset_on_success(self):
+        from unittest.mock import patch
+        from .views import _login_delay_seconds, _recent_login_fails
+        assert [_login_delay_seconds(n) for n in (0,2,3,4,5,20)]==[0,0,1,2,4,16]
+        with patch("core.views._time.sleep") as sleep_mock:
+            for i in range(3):
+                r=self.client.post("/login/",{"username":"login_user","password":"WrongPass@999"})
+                assert r.status_code==200
+            assert _recent_login_fails("login_user")==3
+            assert m.LoginAttempt.objects.filter(username="login_user",success=False).count()==3
+            assert m.AuditEvent.objects.filter(action="auth.login_failed").count()==3
+            # 4th attempt is delayed and needs CAPTCHA
+            r=self.client.post("/login/",{"username":"login_user","password":"LoginPass@12345"})
+            assert r.status_code==200 and "Quick check" in r.content.decode()
+            assert sleep_mock.called
+            answer=self.client.session["captcha_a"]+self.client.session["captcha_b"]
+            r2=self.client.post("/login/",{"username":"login_user","password":"LoginPass@12345","captcha_answer":str(answer)})
+            assert r2.status_code==302, r2.status_code
+            # success resets the account count
+            assert _recent_login_fails("login_user")==0
+            assert m.AuditEvent.objects.filter(action="auth.login_success").count()==1
+
+    def test_failed_login_visible_in_super_head_audit(self):
+        from django.core.management import call_command
+        call_command("seed_demo")
+        self.client.post("/login/",{"username":"demo_principal","password":"WrongPass@999"})
+        assert self.client.login(username="demo_superhead",password="Demo@12345")
+        r=self.client.get("/portal/super-head/audit/")
+        assert r.status_code==200 and b"auth.login_failed" in r.content
