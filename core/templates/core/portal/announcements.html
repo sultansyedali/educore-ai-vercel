@@ -23,6 +23,11 @@
       <b style="color:#fff">{{ ann.title }}</b> <span class="pill blue" style="margin-left:8px">{{ ann.audience_label }}</span>
       <p style="color:var(--muted);font-size:13.5px;margin-top:5px">{{ ann.body }}</p>
       <p style="color:var(--muted);font-size:12px;margin-top:4px">{{ ann.created_at|date:"d M Y" }}</p>
+      {% if can_post %}<p class="no-print" style="margin-top:8px">
+        <a class="btn small ghost" href="/portal/{{ portal }}/manage/announcement/{{ ann.pk }}/edit/">Edit</a>
+        <form method="post" action="/portal/{{ portal }}/manage/announcement/{{ ann.pk }}/delete/" style="display:inline">{% csrf_token %}
+        <button class="btn small danger" type="submit" onclick="return confirm('Remove this announcement? You can undo right after.')">Remove</button></form>
+      </p>{% endif %}
     </div>
     {% empty %}<div class="empty">No announcements yet.</div>{% endfor %}
   </div>

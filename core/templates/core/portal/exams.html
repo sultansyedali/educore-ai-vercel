@@ -1,5 +1,8 @@
 {% extends "core/portal/base.html" %}
 {% block content %}
+{% if can_edit.exams %}<p class="no-print" style="margin-bottom:16px">
+  <a class="btn" href="/portal/{{ portal }}/manage/exam/add/">+ Create Exam</a>
+  <a class="btn ghost" href="/portal/{{ portal }}/manage/examsubject/add/">+ Add Exam Paper</a></p>{% endif %}
 {% for row in exam_rows %}
 <div class="card">
   <h3>{{ row.exam.name }}
@@ -11,7 +14,10 @@
     <button class="btn small ghost" name="action" value="compute">Compute Results</button>
     <button class="btn small ghost" name="action" value="approve">Approve</button>
     <button class="btn small" name="action" value="publish">Publish to Students</button>
+    {% if can_edit.exams %}<a class="btn small ghost" href="/portal/{{ portal }}/manage/exam/{{ row.exam.pk }}/edit/">Edit Exam</a>{% endif %}
   </form>
+  {% if can_edit.exams %}<form method="post" action="/portal/{{ portal }}/manage/exam/{{ row.exam.pk }}/delete/" class="no-print" style="margin-top:8px">{% csrf_token %}
+    <button class="btn small danger" type="submit" onclick="return confirm('Remove this exam? You can undo right after.')">Remove Exam</button></form>{% endif %}
 </div>
 {% empty %}
 <div class="card"><div class="empty">No exams created yet.</div></div>
@@ -27,6 +33,21 @@
     <td>{% if r.passed %}<span class="pill green">Passed</span>{% else %}<span class="pill red">Failed</span>{% endif %}</td>
     <td><span class="pill gray">{{ r.get_status_display }}</span></td></tr>
     {% empty %}<tr><td colspan="7"><div class="empty">No results computed yet — use Compute Results above.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endif %}
+{% if papers %}
+<div class="card"><h3>Exam Papers</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Exam</th><th>Subject</th><th>Class</th><th>Max</th><th>Pass</th><th>Date</th>{% if can_edit.exams %}<th class="no-print">Actions</th>{% endif %}</tr>
+    {% for paper in papers %}<tr><td>{{ paper.exam.name }}</td><td><b style="color:#fff">{{ paper.subject.name }}</b></td>
+    <td>{{ paper.section.grade.name }} {{ paper.section.name }}</td><td>{{ paper.max_marks }}</td><td>{{ paper.pass_marks }}</td>
+    <td>{{ paper.exam_date|date:"d M Y" }}</td>
+    {% if can_edit.exams %}<td class="no-print" style="white-space:nowrap">
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/examsubject/{{ paper.pk }}/edit/">Edit</a>
+      <form method="post" action="/portal/{{ portal }}/manage/examsubject/{{ paper.pk }}/delete/" style="display:inline">{% csrf_token %}
+      <button class="btn small danger" type="submit" onclick="return confirm('Remove this exam paper? You can undo right after.')">Remove</button></form></td>{% endif %}</tr>
+    {% endfor %}
   </table></div>
 </div>
 {% endif %}

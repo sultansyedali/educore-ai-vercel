@@ -1,5 +1,6 @@
 {% extends "core/portal/base.html" %}
 {% block content %}
+{% if can_act %}<p class="no-print" style="margin-bottom:16px"><a class="btn" href="/portal/{{ portal }}/manage/admission/add/">+ Add Application</a></p>{% endif %}
 <div class="card">
   <h3>Admission Applications</h3>
   <div class="table-wrap"><table>
@@ -19,6 +20,11 @@
         {% if app.status == "pending" or app.status == "approved" %}
         <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="application" value="{{ app.pk }}"><button class="btn small ghost" name="action" value="convert">Enrol</button></form>
         {% endif %}
+        {% if app.status == "approved" or app.status == "rejected" %}
+        <form method="post" action="/portal/{{ portal }}/manage/admission/{{ app.pk }}/action/undo-decision/" style="display:inline">{% csrf_token %}<button class="btn small ghost" type="submit">Undo Decision</button></form>
+        {% endif %}
+        <a class="btn small ghost" href="/portal/{{ portal }}/manage/admission/{{ app.pk }}/edit/">Edit</a>
+        <form method="post" action="/portal/{{ portal }}/manage/admission/{{ app.pk }}/delete/" style="display:inline">{% csrf_token %}<button class="btn small danger" type="submit" onclick="return confirm('Remove this application? You can undo right after.')">Remove</button></form>
       </td>
       {% endif %}
     </tr>

@@ -1,0 +1,50 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+<div class="card" style="max-width:820px">
+  <h3>{% if obj %}Edit{% else %}Add{% endif %} {{ label }}</h3>
+  {% if form_error %}<div class="msg error">{{ form_error }}</div>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-grid">
+      {% for row in rows %}
+      <div class="field">
+        <label class="f" for="f_{{ row.name }}">{{ row.label }}{% if row.required %} *{% endif %}</label>
+        {% if row.kind == "select" or row.kind == "fk" %}
+        <select id="f_{{ row.name }}" name="{{ row.name }}" {% if row.required %}required{% endif %}>
+          <option value="">— Select —</option>
+          {% for opt in row.options %}<option value="{{ opt.value }}" {% if opt.selected %}selected{% endif %}>{{ opt.label }}</option>{% endfor %}
+        </select>
+        {% elif row.kind == "textarea" %}
+        <textarea id="f_{{ row.name }}" name="{{ row.name }}" rows="3" {% if row.required %}required{% endif %}>{{ row.value }}</textarea>
+        {% elif row.kind == "checkbox" %}
+        <label style="display:flex;gap:8px;align-items:center;color:#DCE8FB;font-size:14px">
+          <input type="checkbox" id="f_{{ row.name }}" name="{{ row.name }}" {% if row.value %}checked{% endif %} style="width:auto"> Yes
+        </label>
+        {% elif row.kind == "date" %}
+        <input type="date" id="f_{{ row.name }}" name="{{ row.name }}" value="{{ row.value }}" {% if row.required %}required{% endif %}>
+        {% elif row.kind == "time" %}
+        <input type="time" id="f_{{ row.name }}" name="{{ row.name }}" value="{{ row.value }}" {% if row.required %}required{% endif %}>
+        {% elif row.kind == "datetime" %}
+        <input type="datetime-local" id="f_{{ row.name }}" name="{{ row.name }}" value="{{ row.value }}" {% if row.required %}required{% endif %}>
+        {% elif row.kind == "number" %}
+        <input type="number" id="f_{{ row.name }}" name="{{ row.name }}" value="{{ row.value }}" step="1" {% if row.required %}required{% endif %}>
+        {% elif row.kind == "decimal" %}
+        <input type="number" id="f_{{ row.name }}" name="{{ row.name }}" value="{{ row.value }}" step="0.01" min="0" {% if row.required %}required{% endif %}>
+        {% elif row.kind == "email" %}
+        <input type="email" id="f_{{ row.name }}" name="{{ row.name }}" value="{{ row.value }}" {% if row.required %}required{% endif %}>
+        {% elif row.kind == "tel" %}
+        <input type="tel" id="f_{{ row.name }}" name="{{ row.name }}" value="{{ row.value }}" {% if row.required %}required{% endif %}>
+        {% else %}
+        <input type="text" id="f_{{ row.name }}" name="{{ row.name }}" value="{{ row.value }}" {% if row.required %}required{% endif %}>
+        {% endif %}
+        {% if row.error %}<p style="color:#FCA5A5;font-size:13px;margin-top:4px">{{ row.error }}</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <p style="margin-top:18px;display:flex;gap:10px">
+      <button class="btn" type="submit">{% if obj %}Save Changes{% else %}Add {{ label }}{% endif %}</button>
+      <a class="btn ghost" href="{{ back_url }}">Cancel</a>
+    </p>
+  </form>
+</div>
+{% endblock %}

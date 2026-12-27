@@ -1,0 +1,57 @@
+{% extends "core/portal/base.html" %}
+{% block content %}
+{% if can_edit.students %}<p class="no-print" style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap">
+  <a class="btn" href="/portal/{{ portal }}/manage/grade/add/">+ Add Class</a>
+  <a class="btn" href="/portal/{{ portal }}/manage/section/add/">+ Add Section</a>
+  <a class="btn" href="/portal/{{ portal }}/manage/subject/add/">+ Add Subject</a>
+  {% if can_edit.timetable %}<a class="btn ghost" href="/portal/{{ portal }}/manage/room/add/">+ Add Room</a>{% endif %}
+</p>{% endif %}
+<div class="grid cols2">
+  <div class="card"><h3>Classes &amp; Sections</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Class</th><th>Sections</th><th>Students</th>{% if can_edit.students %}<th class="no-print">Actions</th>{% endif %}</tr>
+      {% for row in grades %}
+      <tr><td><b style="color:#fff">{{ row.grade.name }}</b></td>
+      <td>{% for sec in row.sections %}<span class="pill blue">{{ sec.name }}</span>
+        {% if can_edit.students %}<a href="/portal/{{ portal }}/manage/section/{{ sec.pk }}/edit/" title="Edit section">edit</a>
+        <form method="post" action="/portal/{{ portal }}/manage/section/{{ sec.pk }}/delete/" style="display:inline">{% csrf_token %}<button type="submit" style="all:unset;cursor:pointer;color:#FCA5A5" onclick="return confirm('Remove section {{ sec.name }}? You can undo right after.')">remove</button></form>{% endif %}
+        {% empty %}—{% endfor %}</td>
+      <td>{{ row.students }}</td>
+      {% if can_edit.students %}<td class="no-print" style="white-space:nowrap">
+        <a class="btn small ghost" href="/portal/{{ portal }}/manage/grade/{{ row.grade.pk }}/edit/">Edit</a>
+        <form method="post" action="/portal/{{ portal }}/manage/grade/{{ row.grade.pk }}/delete/" style="display:inline">{% csrf_token %}
+        <button class="btn small danger" type="submit" onclick="return confirm('Remove {{ row.grade.name }}? You can undo right after.')">Remove</button></form>
+      </td>{% endif %}</tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">No classes yet.</div></td></tr>{% endfor %}
+    </table></div>
+  </div>
+  <div>
+    <div class="card"><h3>Subjects</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Subject</th><th>Code</th>{% if can_edit.students %}<th class="no-print">Actions</th>{% endif %}</tr>
+        {% for sub in subjects %}
+        <tr><td><b style="color:#fff">{{ sub.name }}</b></td><td>{{ sub.code }}</td>
+        {% if can_edit.students %}<td class="no-print" style="white-space:nowrap">
+          <a class="btn small ghost" href="/portal/{{ portal }}/manage/subject/{{ sub.pk }}/edit/">Edit</a>
+          <form method="post" action="/portal/{{ portal }}/manage/subject/{{ sub.pk }}/delete/" style="display:inline">{% csrf_token %}
+          <button class="btn small danger" type="submit" onclick="return confirm('Remove {{ sub.name }}? You can undo right after.')">Remove</button></form>
+        </td>{% endif %}</tr>
+        {% empty %}<tr><td colspan="3"><div class="empty">No subjects yet.</div></td></tr>{% endfor %}
+      </table></div>
+    </div>
+    <div class="card"><h3>Rooms</h3>
+      <div class="table-wrap"><table>
+        <tr><th>Room</th><th>Code</th><th>Capacity</th>{% if can_edit.timetable %}<th class="no-print">Actions</th>{% endif %}</tr>
+        {% for r in rooms %}
+        <tr><td><b style="color:#fff">{{ r.name }}</b></td><td>{{ r.code }}</td><td>{{ r.capacity }}</td>
+        {% if can_edit.timetable %}<td class="no-print" style="white-space:nowrap">
+          <a class="btn small ghost" href="/portal/{{ portal }}/manage/room/{{ r.pk }}/edit/">Edit</a>
+          <form method="post" action="/portal/{{ portal }}/manage/room/{{ r.pk }}/delete/" style="display:inline">{% csrf_token %}
+          <button class="btn small danger" type="submit" onclick="return confirm('Remove room {{ r.code }}? You can undo right after.')">Remove</button></form>
+        </td>{% endif %}</tr>
+        {% empty %}<tr><td colspan="4"><div class="empty">No rooms yet.</div></td></tr>{% endfor %}
+      </table></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

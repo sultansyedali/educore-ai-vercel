@@ -7,37 +7,97 @@
   <div class="kpi-card grad-orange"><div class="label">Inventory Items</div><div class="value">{{ inventory|length }}</div><div class="hint">tracked in stock</div></div>
 </div>
 <div class="grid cols2">
-  <div class="card"><h3>Transport</h3>
+  <div class="card"><h3>Transport
+    {% if can_edit.operations %}<span class="no-print" style="float:right">
+      <a class="btn small" href="/portal/{{ portal }}/manage/vehicle/add/">+ Vehicle</a>
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/route/add/">+ Route</a>
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/routestop/add/">+ Stop</a></span>{% endif %}</h3>
     <div class="table-wrap"><table>
-      <tr><th>Vehicle</th><th>Type</th><th>Capacity</th><th>Driver</th></tr>
-      {% for v in vehicles %}<tr><td><b style="color:#fff">{{ v.registration }}</b></td><td>{{ v.get_vehicle_type_display }}</td><td>{{ v.capacity }}</td><td>{{ v.driver_name }}</td></tr>
-      {% empty %}<tr><td colspan="4"><div class="empty">No vehicles yet.</div></td></tr>{% endfor %}
+      <tr><th>Vehicle</th><th>Type</th><th>Capacity</th><th>Driver</th>{% if can_edit.operations %}<th class="no-print">Actions</th>{% endif %}</tr>
+      {% for v in vehicles %}<tr><td><b style="color:#fff">{{ v.registration }}</b></td><td>{{ v.get_vehicle_type_display }}</td><td>{{ v.capacity }}</td><td>{{ v.driver_name }}</td>
+      {% if can_edit.operations %}<td class="no-print" style="white-space:nowrap"><a class="btn small ghost" href="/portal/{{ portal }}/manage/vehicle/{{ v.pk }}/edit/">Edit</a> <form method="post" action="/portal/{{ portal }}/manage/vehicle/{{ v.pk }}/delete/" style="display:inline">{% csrf_token %}<button class="btn small danger" type="submit" onclick="return confirm('Remove this record? You can undo right after.')">Remove</button></form></td>{% endif %}
+      </tr>
+      {% empty %}<tr><td colspan="5"><div class="empty">No vehicles yet.</div></td></tr>{% endfor %}
     </table></div>
-    {% for r in routes %}<p style="margin-top:12px"><b style="color:#fff">{{ r.name }}</b><br>
-    <span style="color:var(--muted);font-size:13px">{% for s in r.stops.all %}{{ s.name }}{% if not forloop.last %} &rarr; {% endif %}{% endfor %}</span></p>{% endfor %}
-  </div>
-  <div class="card"><h3>Library — Active Loans</h3>
+    {% for r in routes %}<p style="margin-top:12px"><b style="color:#fff">{{ r.name }}</b>
+    {% if can_edit.operations %}<span class="no-print">
+      <a href="/portal/{{ portal }}/manage/route/{{ r.pk }}/edit/">edit</a>
+      <form method="post" action="/portal/{{ portal }}/manage/route/{{ r.pk }}/delete/" style="display:inline">{% csrf_token %}<button type="submit" style="all:unset;cursor:pointer;color:#FCA5A5" onclick="return confirm('Remove this route? You can undo right after.')">remove</button></form></span>{% endif %}<br>
+    <span style="color:var(--muted);font-size:13px">{% for s in r.stops.all %}{% if not s.is_deleted %}{{ s.name }}
+      {% if can_edit.operations %}<a href="/portal/{{ portal }}/manage/routestop/{{ s.pk }}/edit/" title="Edit stop">✎</a>{% endif %}
+      {% if not forloop.last %} &rarr; {% endif %}{% endif %}{% endfor %}</span></p>{% endfor %}
+    <h3 style="margin-top:20px">Student Transport
+    {% if can_edit.operations %}<a class="btn small no-print" style="float:right" href="/portal/{{ portal }}/manage/transportallocation/add/">+ Allocate Student</a>{% endif %}</h3>
     <div class="table-wrap"><table>
-      <tr><th>Book</th><th>Borrower</th><th>Due</th><th>Status</th></tr>
+      <tr><th>Student</th><th>Route</th><th>Vehicle</th><th>Stop</th>{% if can_edit.operations %}<th class="no-print">Actions</th>{% endif %}</tr>
+      {% for a in allocations %}<tr><td><b style="color:#fff">{{ a.student.full_name }}</b></td><td>{{ a.route.name }}</td><td>{{ a.vehicle.registration }}</td><td>{{ a.stop_name }}</td>
+      {% if can_edit.operations %}<td class="no-print" style="white-space:nowrap"><a class="btn small ghost" href="/portal/{{ portal }}/manage/transportallocation/{{ a.pk }}/edit/">Edit</a> <form method="post" action="/portal/{{ portal }}/manage/transportallocation/{{ a.pk }}/delete/" style="display:inline">{% csrf_token %}<button class="btn small danger" type="submit" onclick="return confirm('Remove this record? You can undo right after.')">Remove</button></form></td>{% endif %}
+      </tr>
+      {% empty %}<tr><td colspan="5"><div class="empty">No transport allocations yet.</div></td></tr>{% endfor %}
+    </table></div>
+  </div>
+  <div class="card"><h3>Library
+    {% if can_edit.operations %}<span class="no-print" style="float:right">
+      <a class="btn small" href="/portal/{{ portal }}/manage/libraryitem/add/">+ Add Book</a>
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/loan/add/">Issue Book</a></span>{% endif %}</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Book</th><th>Author</th><th>Available</th>{% if can_edit.operations %}<th class="no-print">Actions</th>{% endif %}</tr>
+      {% for i in library_items %}<tr><td><b style="color:#fff">{{ i.title }}</b></td><td>{{ i.author }}</td>
+      <td>{% if i.copies_available > 0 %}<span class="pill green">{{ i.copies_available }} of {{ i.total_copies }}</span>{% else %}<span class="pill red">All issued</span>{% endif %}</td>
+      {% if can_edit.operations %}<td class="no-print" style="white-space:nowrap"><a class="btn small ghost" href="/portal/{{ portal }}/manage/libraryitem/{{ i.pk }}/edit/">Edit</a> <form method="post" action="/portal/{{ portal }}/manage/libraryitem/{{ i.pk }}/delete/" style="display:inline">{% csrf_token %}<button class="btn small danger" type="submit" onclick="return confirm('Remove this record? You can undo right after.')">Remove</button></form></td>{% endif %}
+      </tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">No library items yet.</div></td></tr>{% endfor %}
+    </table></div>
+    <h3 style="margin-top:20px">Active Loans</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Book</th><th>Borrower</th><th>Due</th><th>Status</th>{% if can_edit.operations %}<th class="no-print">Actions</th>{% endif %}</tr>
       {% for l in loans %}<tr><td>{{ l.item.title }}</td><td>{{ l.borrower_name }}</td><td>{{ l.due_date|date:"d M Y" }}</td>
-      <td>{% if l.is_overdue %}<span class="pill red">Overdue</span>{% else %}<span class="pill green">Issued</span>{% endif %}</td></tr>
-      {% empty %}<tr><td colspan="4"><div class="empty">No active loans.</div></td></tr>{% endfor %}
+      <td>{% if l.is_overdue %}<span class="pill red">Overdue</span>{% else %}<span class="pill green">Issued</span>{% endif %}</td>
+      {% if can_edit.operations %}<td class="no-print" style="white-space:nowrap">
+        <form method="post" action="/portal/{{ portal }}/manage/loan/{{ l.pk }}/action/return/" style="display:inline">{% csrf_token %}
+        <button class="btn small" type="submit">Return</button></form>
+        <form method="post" action="/portal/{{ portal }}/manage/loan/{{ l.pk }}/delete/" style="display:inline">{% csrf_token %}
+        <button class="btn small danger" type="submit" onclick="return confirm('Remove this loan record? You can undo right after.')">Remove</button></form></td>{% endif %}</tr>
+      {% empty %}<tr><td colspan="5"><div class="empty">No active loans.</div></td></tr>{% endfor %}
     </table></div>
   </div>
-  <div class="card"><h3>Inventory</h3>
+  <div class="card"><h3>Inventory
+    {% if can_edit.operations %}<span class="no-print" style="float:right">
+      <a class="btn small" href="/portal/{{ portal }}/manage/inventory/add/">+ Add Item</a>
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/stockmovement/add/">Stock In / Out</a></span>{% endif %}</h3>
     <div class="table-wrap"><table>
-      <tr><th>Item</th><th>Category</th><th>Quantity</th><th>Status</th></tr>
+      <tr><th>Item</th><th>Category</th><th>Quantity</th><th>Status</th>{% if can_edit.operations %}<th class="no-print">Actions</th>{% endif %}</tr>
       {% for i in inventory %}<tr><td><b style="color:#fff">{{ i.name }}</b></td><td>{{ i.category }}</td><td>{{ i.quantity }} {{ i.unit }}</td>
-      <td>{% if i.is_low_stock %}<span class="pill red">Low Stock</span>{% else %}<span class="pill green">In Stock</span>{% endif %}</td></tr>
-      {% empty %}<tr><td colspan="4"><div class="empty">No inventory items yet.</div></td></tr>{% endfor %}
+      <td>{% if i.is_low_stock %}<span class="pill red">Low Stock</span>{% else %}<span class="pill green">In Stock</span>{% endif %}</td>
+      {% if can_edit.operations %}<td class="no-print" style="white-space:nowrap"><a class="btn small ghost" href="/portal/{{ portal }}/manage/inventory/{{ i.pk }}/edit/">Edit</a> <form method="post" action="/portal/{{ portal }}/manage/inventory/{{ i.pk }}/delete/" style="display:inline">{% csrf_token %}<button class="btn small danger" type="submit" onclick="return confirm('Remove this record? You can undo right after.')">Remove</button></form></td>{% endif %}
+      </tr>
+      {% empty %}<tr><td colspan="5"><div class="empty">No inventory items yet.</div></td></tr>{% endfor %}
     </table></div>
   </div>
-  <div class="card"><h3>Hostel Rooms</h3>
+  <div class="card"><h3>Hostel
+    {% if can_edit.operations %}<span class="no-print" style="float:right">
+      <a class="btn small" href="/portal/{{ portal }}/manage/hostelroom/add/">+ Add Room</a>
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/hostel/add/">+ Hostel</a>
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/roomallocation/add/">Allocate Student</a></span>{% endif %}</h3>
     <div class="table-wrap"><table>
-      <tr><th>Hostel</th><th>Room</th><th>Occupancy</th><th>Free Beds</th></tr>
+      <tr><th>Hostel</th><th>Room</th><th>Occupancy</th><th>Free Beds</th>{% if can_edit.operations %}<th class="no-print">Actions</th>{% endif %}</tr>
       {% for r in rooms %}<tr><td>{{ r.hostel.name }}</td><td><b style="color:#fff">{{ r.room_number }}</b></td>
-      <td>{{ r.occupancy }}/{{ r.capacity }}</td><td>{{ r.available_beds }}</td></tr>
-      {% empty %}<tr><td colspan="4"><div class="empty">No hostel rooms yet.</div></td></tr>{% endfor %}
+      <td>{{ r.occupancy }}/{{ r.capacity }}</td><td>{{ r.available_beds }}</td>
+      {% if can_edit.operations %}<td class="no-print" style="white-space:nowrap"><a class="btn small ghost" href="/portal/{{ portal }}/manage/hostelroom/{{ r.pk }}/edit/">Edit</a> <form method="post" action="/portal/{{ portal }}/manage/hostelroom/{{ r.pk }}/delete/" style="display:inline">{% csrf_token %}<button class="btn small danger" type="submit" onclick="return confirm('Remove this record? You can undo right after.')">Remove</button></form></td>{% endif %}
+      </tr>
+      {% empty %}<tr><td colspan="5"><div class="empty">No hostel rooms yet.</div></td></tr>{% endfor %}
+    </table></div>
+    <h3 style="margin-top:20px">Room Allocations</h3>
+    <div class="table-wrap"><table>
+      <tr><th>Student</th><th>Room</th><th>Since</th>{% if can_edit.operations %}<th class="no-print">Actions</th>{% endif %}</tr>
+      {% for a in room_allocations %}<tr><td><b style="color:#fff">{{ a.student.full_name }}</b></td>
+      <td>{{ a.room.hostel.name }} — {{ a.room.room_number }}</td><td>{{ a.check_in|date:"d M Y" }}</td>
+      {% if can_edit.operations %}<td class="no-print" style="white-space:nowrap">
+        <form method="post" action="/portal/{{ portal }}/manage/roomallocation/{{ a.pk }}/action/checkout/" style="display:inline">{% csrf_token %}
+        <button class="btn small ghost" type="submit">Check Out</button></form>
+        <form method="post" action="/portal/{{ portal }}/manage/roomallocation/{{ a.pk }}/delete/" style="display:inline">{% csrf_token %}
+        <button class="btn small danger" type="submit" onclick="return confirm('Remove this allocation? You can undo right after.')">Remove</button></form></td>{% endif %}</tr>
+      {% empty %}<tr><td colspan="4"><div class="empty">No room allocations yet.</div></td></tr>{% endfor %}
     </table></div>
   </div>
 </div>

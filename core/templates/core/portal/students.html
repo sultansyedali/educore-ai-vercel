@@ -1,9 +1,12 @@
 {% extends "core/portal/base.html" %}{% load humanize %}
 {% block content %}
+{% if can_edit.students %}<p class="no-print" style="margin-bottom:16px">
+  <a class="btn" href="/portal/{{ portal }}/manage/student/add/">+ Add Student</a>
+  <a class="btn ghost" href="/portal/{{ portal }}/classes/">Classes &amp; Subjects</a></p>{% endif %}
 <div class="card">
   <h3>Students <span class="sub">— {{ rows|length }} record(s)</span></h3>
   <div class="table-wrap"><table>
-    <tr><th>Student</th><th>Admission No</th><th>Class</th><th>Attendance</th>{% if rows and rows.0.fees %}<th>Fee Balance</th>{% endif %}<th>Status</th></tr>
+    <tr><th>Student</th><th>Admission No</th><th>Class</th><th>Attendance</th>{% if rows and rows.0.fees %}<th>Fee Balance</th>{% endif %}<th>Status</th>{% if can_edit.students %}<th class="no-print">Actions</th>{% endif %}</tr>
     {% for row in rows %}
     <tr>
       <td><b style="color:#fff">{{ row.student.full_name }}</b></td>
@@ -12,8 +15,13 @@
       <td><div class="progress" style="width:110px;display:inline-block;vertical-align:middle"><div style="width:{{ row.attendance.attendance_percent }}%"></div></div> {{ row.attendance.attendance_percent }}%</td>
       {% if row.fees %}<td>PKR {{ row.fees.balance_due|intcomma }}</td>{% endif %}
       <td><span class="pill green">{{ row.student.get_status_display }}</span></td>
+      {% if can_edit.students %}<td class="no-print" style="white-space:nowrap">
+        <a class="btn small ghost" href="/portal/{{ portal }}/manage/student/{{ row.student.pk }}/edit/">Edit</a>
+        <form method="post" action="/portal/{{ portal }}/manage/student/{{ row.student.pk }}/delete/" style="display:inline">{% csrf_token %}
+        <button class="btn small danger" type="submit" onclick="return confirm('Remove {{ row.student.full_name }}? You can undo right after.')">Remove</button></form>
+      </td>{% endif %}
     </tr>
-    {% empty %}<tr><td colspan="6"><div class="empty">No students to show.</div></td></tr>{% endfor %}
+    {% empty %}<tr><td colspan="7"><div class="empty">No students to show.</div></td></tr>{% endfor %}
   </table></div>
 </div>
 {% endblock %}

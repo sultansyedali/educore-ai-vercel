@@ -35,20 +35,20 @@ def get_role(request,tenant):
 def guardian_children(request,tenant):
     """Students linked to the logged-in guardian account (empty if unlinked)."""
     if tenant is None or not request.user.is_authenticated: return m.Student.objects.none()
-    guardian=m.Guardian.objects.filter(tenant=tenant,user=request.user).first()
+    guardian=m.Guardian.objects.filter(tenant=tenant,user=request.user,is_deleted=False).first()
     if guardian is None: return m.Student.objects.none()
-    return m.Student.objects.filter(tenant=tenant,guardian_links__guardian=guardian).distinct()
+    return m.Student.objects.filter(tenant=tenant,is_deleted=False,guardian_links__guardian=guardian).distinct()
 
 def teacher_staff(request,tenant):
     if tenant is None or not request.user.is_authenticated: return None
-    return m.Staff.objects.filter(tenant=tenant,user=request.user).first()
+    return m.Staff.objects.filter(tenant=tenant,user=request.user,is_deleted=False).first()
 
 def teacher_section_ids(request,tenant):
     staff=teacher_staff(request,tenant)
     if staff is None: return []
     from django.db.models import Q as _Q
-    slot_sections=m.TimetableSlot.objects.filter(tenant=tenant,teacher=staff).values_list("section_id",flat=True)
-    course_sections=m.CourseSpace.objects.filter(tenant=tenant,teacher=staff).values_list("section_id",flat=True)
+    slot_sections=m.TimetableSlot.objects.filter(tenant=tenant,teacher=staff,is_deleted=False).values_list("section_id",flat=True)
+    course_sections=m.CourseSpace.objects.filter(tenant=tenant,teacher=staff,is_deleted=False).values_list("section_id",flat=True)
     return sorted(set(slot_sections)|set(course_sections))
 
 WRITE_ROLES={"owner","admin","principal"}
@@ -58,7 +58,9 @@ class TenantViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         t=self.get_tenant()
         if t is None: return self.queryset.none()
-        return self.queryset.filter(tenant=t)
+        qs=self.queryset.filter(tenant=t)
+        if any(f.name=="is_deleted" for f in self.queryset.model._meta.fields): qs=qs.filter(is_deleted=False)
+        return qs
     def perform_create(self,serializer):
         t=self.get_tenant()
         obj=serializer.save(tenant=t); m.AuditEvent.log(t,self.request.user,"create",obj)
@@ -331,9 +333,9 @@ LMS_WRITE={"owner","admin","principal","teacher"}
 def own_student(request,tenant):
     """The Student record linked to the logged-in user (Student.user), if any."""
     if tenant is None or not request.user.is_authenticated: return None
-    return m.Student.objects.filter(tenant=tenant,user=request.user).first()
+    return m.Student.objects.filter(tenant=tenant,user=request.user,is_deleted=False).first()
 def visible_course_spaces(request,tenant):
-    qs=m.CourseSpace.objects.filter(tenant=tenant).annotate(_modules_count=Count("modules",distinct=True),_lessons_count=Count("modules__lessons",distinct=True),_assignments_count=Count("assignments",distinct=True))
+    qs=m.CourseSpace.objects.filter(tenant=tenant,is_deleted=False).annotate(_modules_count=Count("modules",distinct=True),_lessons_count=Count("modules__lessons",distinct=True),_assignments_count=Count("assignments",distinct=True))
     role=get_role(request,tenant)
     if role=="student":
         stu=own_student(request,tenant)
@@ -935,7 +937,7 @@ def _invoice_totals(invoices):
         if bal>0 and inv.due_date<today: overdue_due+=bal; overdue_count+=1
     return {"invoice_count":len(invoices),"total":str(total.quantize(Decimal("0.01"))),"collected":str(collected.quantize(Decimal("0.01"))),"balance_due":str(due.quantize(Decimal("0.01"))),"overdue_balance":str(overdue_due.quantize(Decimal("0.01"))),"overdue_invoices":overdue_count}
 def _fee_data(tenant,student=None):
-    qs=m.Invoice.objects.filter(tenant=tenant).prefetch_related("lines","payments").order_by("id")
+    qs=m.Invoice.objects.filter(tenant=tenant,is_deleted=False).prefetch_related("lines","payments").order_by("id")
     if student is not None: qs=qs.filter(student=student)
     return _invoice_totals(list(qs))
 def _latest_result_rows(tenant,student=None,limit=5):
@@ -945,7 +947,7 @@ def _latest_result_rows(tenant,student=None,limit=5):
     if student is not None: qs=qs.filter(student=student)
     return exam,list(qs[:limit])
 def _at_risk_rows(tenant,student=None,threshold=75):
-    students=m.Student.objects.filter(tenant=tenant,status="active").order_by("full_name")
+    students=m.Student.objects.filter(tenant=tenant,status="active",is_deleted=False).order_by("full_name")
     if student is not None: students=students.filter(pk=student.pk)
     rows=[]; today=timezone.localdate()
     for stu in students:
@@ -953,7 +955,7 @@ def _at_risk_rows(tenant,student=None,threshold=75):
         pct=Decimal(att["attendance_percent"])
         if att["records"] and pct<Decimal(threshold): reasons.append(f"Attendance is {pct}% (below {threshold}%)")
         overdue=Decimal("0.00"); overdue_invoices=0
-        for inv in m.Invoice.objects.filter(tenant=tenant,student=stu).prefetch_related("lines","payments"):
+        for inv in m.Invoice.objects.filter(tenant=tenant,student=stu,is_deleted=False).prefetch_related("lines","payments"):
             if inv.balance>0 and inv.due_date<today: overdue+=inv.balance; overdue_invoices+=1
         if overdue>0: reasons.append(f"Overdue fees of PKR {overdue} across {overdue_invoices} invoice(s)")
         latest=m.StudentResult.objects.filter(tenant=tenant,student=stu,status="published").select_related("exam").order_by("-exam_id","-id").first()

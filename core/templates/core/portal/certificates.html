@@ -23,11 +23,25 @@
     <td>{% if c.is_valid %}<span class="pill green">Valid</span>{% else %}<span class="pill red">Revoked</span>{% endif %}</td>
     <td class="no-print"><a class="btn small" href="/portal/{{ portal }}/certificates/{{ c.pk }}/print/">Print Certificate</a></td>
     {% if can_act %}<td class="no-print">{% if c.is_valid %}
-      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke">
-      <input type="hidden" name="certificate" value="{{ c.pk }}">
-      <button class="btn small danger" type="submit">Revoke</button></form>{% endif %}</td>{% endif %}
+      <form method="post" action="/portal/{{ portal }}/manage/certificate/{{ c.pk }}/delete/">{% csrf_token %}
+      <button class="btn small danger" type="submit" onclick="return confirm('Revoke this certificate? You can undo right after.')">Revoke</button></form>
+      {% else %}
+      <form method="post" action="/portal/{{ portal }}/manage/certificate/{{ c.pk }}/undo/">{% csrf_token %}
+      <button class="btn small" type="submit">Restore</button></form>{% endif %}</td>{% endif %}
     </tr>
     {% empty %}<tr><td colspan="6"><div class="empty">No certificates issued yet.</div></td></tr>{% endfor %}
   </table></div>
 </div>
+{% if can_act %}
+<div class="card no-print"><h3>Certificate Types <a class="btn small" style="float:right" href="/portal/{{ portal }}/manage/certificatetemplate/add/">+ Add Certificate Type</a></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Name</th><th>Type</th><th>Actions</th></tr>
+    {% for t in templates %}<tr><td><b style="color:#fff">{{ t.name }}</b></td><td>{{ t.get_cert_type_display }}</td>
+    <td style="white-space:nowrap"><a class="btn small ghost" href="/portal/{{ portal }}/manage/certificatetemplate/{{ t.pk }}/edit/">Edit</a>
+    <form method="post" action="/portal/{{ portal }}/manage/certificatetemplate/{{ t.pk }}/delete/" style="display:inline">{% csrf_token %}
+    <button class="btn small danger" type="submit" onclick="return confirm('Remove this certificate type? You can undo right after.')">Remove</button></form></td></tr>
+    {% empty %}<tr><td colspan="3"><div class="empty">No certificate types yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endif %}
 {% endblock %}

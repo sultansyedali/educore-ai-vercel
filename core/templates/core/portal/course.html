@@ -56,18 +56,28 @@
           {% endif %}
         {% else %}
           <p style="color:var(--muted);font-size:13px">{{ row.submissions }} submitted · {{ row.graded }} graded</p>
+          {% if can_edit.lms %}<p class="no-print" style="margin-top:8px">
+            <a class="btn small ghost" href="/portal/{{ portal }}/manage/assignment/{{ row.assignment.pk }}/edit/">Edit</a>
+            <form method="post" action="/portal/{{ portal }}/manage/assignment/{{ row.assignment.pk }}/delete/" style="display:inline">{% csrf_token %}
+            <button class="btn small danger" type="submit" onclick="return confirm('Remove this assignment? You can undo right after.')">Remove</button></form></p>{% endif %}
         {% endif %}
       </div>
       {% empty %}<div class="empty">No assignments yet.</div>{% endfor %}
     </div>
 
     <div class="card">
-      <h3>Quizzes</h3>
+      <h3>Quizzes {% if can_edit.lms %}<span class="no-print" style="float:right">
+        <a class="btn small" href="/portal/{{ portal }}/manage/quiz/add/">+ Quiz</a>
+        <a class="btn small ghost" href="/portal/{{ portal }}/manage/quizquestion/add/">+ Question</a></span>{% endif %}</h3>
       {% for row in quizzes %}
       <div style="border-bottom:1px solid var(--line);padding:12px 0">
         <b style="color:#fff">{{ row.quiz.title }}</b>
         <span class="pill purple">{{ row.questions|length }} questions</span>
         {% if row.attempt %}<span class="pill green">Your score: {{ row.attempt.score }}/{{ row.attempt.total }} ({{ row.attempt.percentage }}%)</span>{% endif %}
+        {% if can_edit.lms %}<p class="no-print" style="margin-top:8px">
+          <a class="btn small ghost" href="/portal/{{ portal }}/manage/quiz/{{ row.quiz.pk }}/edit/">Edit</a>
+          <form method="post" action="/portal/{{ portal }}/manage/quiz/{{ row.quiz.pk }}/delete/" style="display:inline">{% csrf_token %}
+          <button class="btn small danger" type="submit" onclick="return confirm('Remove this quiz? You can undo right after.')">Remove</button></form></p>{% endif %}
         {% if portal == "student" %}
         <form method="post" style="margin-top:10px">
           {% csrf_token %}<input type="hidden" name="action" value="quiz">

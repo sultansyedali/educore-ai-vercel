@@ -1,5 +1,6 @@
 {% extends "core/portal/base.html" %}
 {% block content %}
+{% if can_edit.attendance %}<p class="no-print" style="margin-bottom:16px"><a class="btn" href="/portal/{{ portal }}/attendance/?mark=1">Mark / Edit Attendance</a></p>{% endif %}
 <div class="grid cols3">
   {% for row in rows %}
   <div class="course-card">

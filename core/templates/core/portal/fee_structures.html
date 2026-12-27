@@ -1,13 +1,24 @@
 {% extends "core/portal/base.html" %}{% load humanize %}
 {% block content %}
+{% if can_edit.fees %}<p class="no-print" style="margin-bottom:16px">
+  <a class="btn" href="/portal/{{ portal }}/manage/feestructure/add/">+ Add Fee Structure</a>
+  <a class="btn ghost" href="/portal/{{ portal }}/manage/feeitem/add/">+ Add Fee Item</a></p>{% endif %}
 {% for st in structures %}
 <div class="card">
-  <h3>{{ st.name }} <span class="sub">— {{ st.grade.name }}</span></h3>
+  <h3>{{ st.name }} <span class="sub">— {{ st.grade.name }}</span>
+  {% if can_edit.fees %}<span class="no-print" style="float:right">
+    <a class="btn small ghost" href="/portal/{{ portal }}/manage/feestructure/{{ st.pk }}/edit/">Edit</a>
+    <form method="post" action="/portal/{{ portal }}/manage/feestructure/{{ st.pk }}/delete/" style="display:inline">{% csrf_token %}
+    <button class="btn small danger" type="submit" onclick="return confirm('Remove this fee structure? You can undo right after.')">Remove</button></form></span>{% endif %}</h3>
   <div class="table-wrap"><table>
-    <tr><th>Fee Item</th><th>Amount</th></tr>
-    {% for item in st.items.all %}
-    <tr><td>{{ item.name }}</td><td>PKR {{ item.amount|intcomma }}</td></tr>
-    {% empty %}<tr><td colspan="2"><div class="empty">No fee items in this structure.</div></td></tr>{% endfor %}
+    <tr><th>Fee Item</th><th>Amount</th>{% if can_edit.fees %}<th class="no-print">Actions</th>{% endif %}</tr>
+    {% for item in st.items.all %}{% if not item.is_deleted %}
+    <tr><td>{{ item.name }}</td><td>PKR {{ item.amount|intcomma }}</td>
+    {% if can_edit.fees %}<td class="no-print" style="white-space:nowrap">
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/feeitem/{{ item.pk }}/edit/">Edit</a>
+      <form method="post" action="/portal/{{ portal }}/manage/feeitem/{{ item.pk }}/delete/" style="display:inline">{% csrf_token %}
+      <button class="btn small danger" type="submit" onclick="return confirm('Remove this fee item? You can undo right after.')">Remove</button></form></td>{% endif %}</tr>
+    {% endif %}{% empty %}<tr><td colspan="3"><div class="empty">No fee items in this structure.</div></td></tr>{% endfor %}
   </table></div>
 </div>
 {% empty %}

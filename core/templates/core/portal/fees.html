@@ -1,5 +1,8 @@
 {% extends "core/portal/base.html" %}{% load humanize %}
 {% block content %}
+{% if can_edit.fees %}<p class="no-print" style="margin-bottom:16px">
+  <a class="btn" href="/portal/{{ portal }}/manage/invoice/add/">+ Create Invoice</a>
+  {% if portal == "accountant" %}<a class="btn ghost" href="/portal/{{ portal }}/fee-structures/">Fee Structures</a>{% endif %}</p>{% endif %}
 {% if fees %}
 <div class="grid kpi">
   <div class="kpi-card grad-teal"><div class="label">Collected</div><div class="value">PKR {{ fees.collected|intcomma }}</div><div class="hint">of PKR {{ fees.total|intcomma }}</div></div>
@@ -18,11 +21,14 @@
       <td>{{ inv.issue_date|date:"d M Y" }}</td>
       <td>{{ inv.due_date|date:"d M Y" }}</td>
       <td>PKR {{ inv.total|intcomma }}</td><td>PKR {{ inv.paid|intcomma }}
-        {% for p in inv.payments.all %}<br><a class="no-print" href="/portal/{{ portal }}/payments/{{ p.pk }}/receipt/" style="font-size:12.5px">Receipt {{ p.receipt.receipt_no }}</a>{% endfor %}</td><td>PKR {{ inv.balance|intcomma }}</td>
+        {% for p in inv.payments.all %}{% if not p.is_deleted %}<br><a class="no-print" href="/portal/{{ portal }}/payments/{{ p.pk }}/receipt/" style="font-size:12.5px">Receipt {{ p.receipt.receipt_no }}</a>
+        {% if p.is_reversed %}<span class="pill red">Reversed</span>{% elif can_edit.fees %}
+        <form method="post" action="/portal/{{ portal }}/manage/payment/{{ p.pk }}/delete/" style="display:inline" class="no-print">{% csrf_token %}<button type="submit" style="all:unset;cursor:pointer;color:#FCA5A5;font-size:12.5px" onclick="return confirm('Reverse this payment? You can undo right after.')">reverse</button></form>{% endif %}
+        {% endif %}{% endfor %}</td><td>PKR {{ inv.balance|intcomma }}</td>
       <td>{% if inv.status == "paid" %}<span class="pill green">Paid</span>{% elif inv.status == "partial" %}<span class="pill orange">Partial</span>{% else %}<span class="pill red">Unpaid</span>{% endif %}</td>
-      {% if portal == "accountant" %}
+      {% if portal == "accountant" or can_edit.fees %}
       <td class="no-print">
-        {% if inv.balance > 0 %}
+        {% if inv.balance > 0 and can_edit.fees %}
         <form method="post" action="/portal/{{ portal }}/invoices/" style="display:flex;gap:6px">
           {% csrf_token %}<input type="hidden" name="invoice" value="{{ inv.pk }}">
           <input type="number" name="amount" step="0.01" min="1" max="{{ inv.balance }}" placeholder="Amount" style="width:110px" required>
@@ -30,6 +36,10 @@
           <button class="btn small" type="submit">Record</button>
         </form>
         {% else %}<span class="pill green">Settled</span>{% endif %}
+        {% if can_edit.fees %}<p style="margin-top:8px;white-space:nowrap">
+          <a class="btn small ghost" href="/portal/{{ portal }}/manage/invoice/{{ inv.pk }}/edit/">Edit</a>
+          <form method="post" action="/portal/{{ portal }}/manage/invoice/{{ inv.pk }}/delete/" style="display:inline">{% csrf_token %}
+          <button class="btn small danger" type="submit" onclick="return confirm('Remove this invoice? You can undo right after.')">Remove</button></form></p>{% endif %}
       </td>
       {% endif %}
     </tr>

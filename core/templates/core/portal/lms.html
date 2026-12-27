@@ -14,7 +14,11 @@
   </div>
 </div>
 
-<h3 style="color:#fff;margin:6px 0 14px">My Courses</h3>
+<h3 style="color:#fff;margin:6px 0 14px">My Courses
+{% if can_edit.lms %}<span class="no-print" style="float:right">
+  <a class="btn small" href="/portal/{{ portal }}/manage/course/add/">+ Add Course</a>
+  <a class="btn small ghost" href="/portal/{{ portal }}/manage/assignment/add/">+ Assignment</a>
+  <a class="btn small ghost" href="/portal/{{ portal }}/manage/quiz/add/">+ Quiz</a></span>{% endif %}</h3>
 <div class="grid cols3">
   {% for c in cards %}
   <div class="course-card">
@@ -36,6 +40,10 @@
       <div class="progress" style="margin-bottom:14px"><div style="width:{{ c.progress }}%"></div></div>
       {% endif %}
       <a class="btn small" href="/portal/{{ portal }}/lms/course/{{ c.course.pk }}/">Open Course</a>
+      {% if can_edit.lms %}<span class="no-print">
+        <a class="btn small ghost" href="/portal/{{ portal }}/manage/course/{{ c.course.pk }}/edit/">Edit</a>
+        <form method="post" action="/portal/{{ portal }}/manage/course/{{ c.course.pk }}/delete/" style="display:inline">{% csrf_token %}
+        <button class="btn small danger" type="submit" onclick="return confirm('Remove this course? You can undo right after.')">Remove</button></form></span>{% endif %}
     </div>
   </div>
   {% empty %}

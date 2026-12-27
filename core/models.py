@@ -21,6 +21,8 @@ class Tenant(models.Model):
     subscription_status=models.CharField(max_length=20,choices=[("trial","Trial"),("active","Active"),("suspended","Suspended"),("cancelled","Cancelled")],default="trial")
     currency=models.CharField(max_length=3,default="PKR")
     created_at=models.DateTimeField(auto_now_add=True)
+    is_deleted=models.BooleanField(default=False,db_index=True)  # soft delete (archive)
+    deleted_at=models.DateTimeField(null=True,blank=True)
     def __str__(self): return self.name
 
 class Membership(models.Model):
@@ -58,6 +60,10 @@ class AuditEvent(models.Model):
 class TenantOwned(models.Model):
     tenant=models.ForeignKey(Tenant,on_delete=models.CASCADE)
     created_at=models.DateTimeField(auto_now_add=True)
+    # Soft delete: portal "Remove" sets this flag; Undo clears it. Rows are
+    # never hard-deleted from the portal, so history/audit stay intact.
+    is_deleted=models.BooleanField(default=False,db_index=True)
+    deleted_at=models.DateTimeField(null=True,blank=True)
     class Meta: abstract=True
 
 class Campus(TenantOwned):
@@ -81,6 +87,7 @@ class Staff(TenantOwned):
     user=models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name="staff_profiles")
     full_name=models.CharField(max_length=120); role_type=models.CharField(max_length=20,choices=[("teacher","Teacher"),("admin","Admin"),("accountant","Accountant"),("principal","Principal"),("director","Director"),("other","Other")],default="teacher")
     email=models.EmailField(blank=True); phone=models.CharField(max_length=30,blank=True)
+    department=models.CharField(max_length=80,blank=True); subject=models.CharField(max_length=80,blank=True,help_text="Main subject taught (teachers)")
     def __str__(self): return self.full_name
 class Guardian(TenantOwned):
     user=models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name="guardian_records")
@@ -95,7 +102,7 @@ class Student(TenantOwned):
     class Meta: unique_together=("tenant","admission_no")
     def clean(self):
         if self.tenant_id and self.tenant.plan_id:
-            qs=Student.objects.filter(tenant=self.tenant,status="active")
+            qs=Student.objects.filter(tenant=self.tenant,status="active",is_deleted=False)
             if self.pk: qs=qs.exclude(pk=self.pk)
             if qs.count()>=self.tenant.plan.max_students: raise ValidationError("Plan student limit reached for this tenant.")
     def save(self,*a,**k): self.full_clean(); super().save(*a,**k)
@@ -132,9 +139,9 @@ class FeeItem(TenantOwned):
 class Invoice(TenantOwned):
     student=models.ForeignKey(Student,on_delete=models.CASCADE,related_name="invoices"); issue_date=models.DateField(); due_date=models.DateField(); currency=models.CharField(max_length=3,default="PKR")
     @property
-    def total(self): return sum((l.amount for l in self.lines.all()),Decimal("0.00"))
+    def total(self): return sum((l.amount for l in self.lines.all() if not l.is_deleted),Decimal("0.00"))
     @property
-    def paid(self): return sum((p.amount for p in self.payments.all()),Decimal("0.00"))
+    def paid(self): return sum((p.amount for p in self.payments.all() if not p.is_deleted and not p.is_reversed),Decimal("0.00"))
     @property
     def balance(self): return self.total-self.paid
     @property
@@ -145,6 +152,7 @@ class Payment(TenantOwned):
     invoice=models.ForeignKey(Invoice,on_delete=models.CASCADE,related_name="payments"); amount=models.DecimalField(max_digits=12,decimal_places=2)
     method=models.CharField(max_length=20,choices=[("cash","Cash"),("bank","Bank Transfer"),("online","Online (provider ref only)")],default="cash")
     provider_reference=models.CharField(max_length=80,blank=True,help_text="Provider reference only - never raw card data")
+    is_reversed=models.BooleanField(default=False,help_text="Reversed payments do not count towards the invoice balance")
     received_at=models.DateTimeField(auto_now_add=True)
     def clean(self):
         if self.amount<=0: raise ValidationError("Payment amount must be positive.")
@@ -217,7 +225,7 @@ class PayrollPeriod(TenantOwned):
     def __str__(self): return f"{self.year}-{self.month:02d} ({self.status})"
     def generate_payslips(self):
         slips=[]
-        for ss in StaffSalary.objects.filter(tenant=self.tenant).select_related("staff").prefetch_related("components"):
+        for ss in StaffSalary.objects.filter(tenant=self.tenant,is_deleted=False,staff__is_deleted=False).select_related("staff").prefetch_related("components"):
             basic=Decimal(ss.basic_salary).quantize(Decimal("0.01"))
             allow=Decimal("0.00"); ded=Decimal("0.00"); breakdown=[]
             for comp in ss.components.all():

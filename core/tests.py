@@ -1190,3 +1190,160 @@ class LoginProtectionTests(TestCase):
         assert self.client.login(username="demo_superhead",password="Demo@12345")
         r=self.client.get("/portal/super-head/audit/")
         assert r.status_code==200 and b"auth.login_failed" in r.content
+
+# --- CRUD round (27 Dec 2026): Add/Edit/Remove/Undo per role x module ---
+class CrudTests(TestCase):
+    def setUp(self):
+        _cache.clear()
+        from django.core.management import call_command
+        call_command("seed_demo")
+        self.t = m.Tenant.objects.get(slug="demo-school") if m.Tenant.objects.filter(slug="demo-school").exists() else m.Tenant.objects.first()
+    def _login(self, username):
+        self.client.logout()
+        assert self.client.login(username=username, password="Demo@12345"), username
+    def test_owner_add_edit_delete_undo_staff(self):
+        self._login("demo_owner")
+        r = self.client.get("/portal/owner/staff/")
+        assert b"Add Teacher / Staff" in r.content
+        r = self.client.post("/portal/owner/manage/staff/add/", {
+            "full_name": "TEST Teacher", "role_type": "teacher", "email": "test.teacher@demo.local",
+            "phone": "0300-0000000", "department": "Science", "subject": "Physics", "salary": "75000"})
+        assert r.status_code == 302, r.status_code
+        staff = m.Staff.objects.get(tenant=self.t, full_name="TEST Teacher")
+        assert staff.department == "Science" and staff.subject == "Physics"
+        assert m.StaffSalary.objects.get(tenant=self.t, staff=staff).basic_salary == Decimal("75000")
+        assert m.AuditEvent.objects.filter(tenant=self.t, action="staff.create").exists()
+        # edit
+        r = self.client.post(f"/portal/owner/manage/staff/{staff.pk}/edit/", {
+            "full_name": "TEST Teacher Edited", "role_type": "teacher", "email": "", "phone": "",
+            "department": "Maths", "subject": "Algebra", "salary": "80000"})
+        assert r.status_code == 302
+        staff.refresh_from_db()
+        assert staff.full_name == "TEST Teacher Edited" and staff.department == "Maths"
+        # remove (soft) + undo banner + restore
+        r = self.client.post(f"/portal/owner/manage/staff/{staff.pk}/delete/", follow=True)
+        assert b"Undo" in r.content
+        staff.refresh_from_db(); assert staff.is_deleted
+        assert b"TEST Teacher Edited" not in self.client.get("/portal/owner/staff/").content
+        r = self.client.post(f"/portal/owner/manage/staff/{staff.pk}/undo/")
+        assert r.status_code == 302
+        staff.refresh_from_db(); assert not staff.is_deleted
+        assert m.AuditEvent.objects.filter(tenant=self.t, action="staff.restore").exists()
+    def test_owner_add_student_with_guardian(self):
+        self._login("demo_owner")
+        grade = m.GradeLevel.objects.filter(tenant=self.t).first()
+        section = m.Section.objects.filter(tenant=self.t, grade=grade).first()
+        r = self.client.post("/portal/owner/manage/student/add/", {
+            "full_name": "TEST Student", "admission_no": "TEST-001", "grade": grade.pk,
+            "section": section.pk if section else "", "status": "active", "date_of_birth": "",
+            "guardian_name": "TEST Guardian", "guardian_phone": "0300-1111111"})
+        assert r.status_code == 302, r.content[:500]
+        stu = m.Student.objects.get(tenant=self.t, admission_no="TEST-001")
+        assert m.GuardianStudentLink.objects.filter(tenant=self.t, student=stu,
+                                                   guardian__full_name="TEST Guardian").exists()
+    def test_view_role_cannot_post_or_see_buttons(self):
+        # Director has students=view: no Add button, direct POST blocked.
+        self._login("demo_director")
+        r = self.client.get("/portal/director/staff/")
+        assert b"Add Teacher / Staff" not in r.content
+        r = self.client.post("/portal/director/manage/staff/add/", {
+            "full_name": "TEST Blocked", "role_type": "teacher"})
+        assert r.status_code == 403, r.status_code
+        assert not m.Staff.objects.filter(tenant=self.t, full_name="TEST Blocked").exists()
+        # Accountant announcements=view: compose/edit blocked.
+        self._login("demo_accountant")
+        ann = m.Announcement.objects.filter(tenant=self.t).first()
+        r = self.client.post(f"/portal/accountant/manage/announcement/{ann.pk}/delete/")
+        assert r.status_code == 403
+        ann.refresh_from_db(); assert not ann.is_deleted
+    def test_student_and_guardian_have_no_edit_routes(self):
+        self._login("demo_student")
+        for url in ["/portal/student/manage/staff/add/", "/portal/student/manage/assignment/add/",
+                    "/portal/student/manage/announcement/add/"]:
+            r = self.client.post(url, {"full_name": "TEST X", "title": "TEST X"})
+            assert r.status_code == 403, (url, r.status_code)
+        r = self.client.get("/portal/student/lms/")
+        assert b"Add Course" not in r.content
+        self._login("demo_guardian")
+        r = self.client.post("/portal/guardian/manage/student/add/", {"full_name": "TEST X", "admission_no": "TEST-9"})
+        assert r.status_code == 403
+    def test_tenant_isolation_edit_delete_404(self):
+        other = m.Tenant.objects.create(name="TEST Other School", slug="test-other-school")
+        foreign = m.Staff.objects.create(tenant=other, full_name="TEST Foreign Teacher", role_type="teacher")
+        self._login("demo_owner")
+        r = self.client.get(f"/portal/owner/manage/staff/{foreign.pk}/edit/")
+        assert r.status_code == 404, r.status_code
+        r = self.client.post(f"/portal/owner/manage/staff/{foreign.pk}/delete/")
+        assert r.status_code == 404
+        foreign.refresh_from_db(); assert not foreign.is_deleted
+    def test_accountant_invoice_payment_reverse_undo(self):
+        self._login("demo_accountant")
+        stu = m.Student.objects.filter(tenant=self.t, status="active").first()
+        today = timezone.localdate()
+        r = self.client.post("/portal/accountant/manage/invoice/add/", {
+            "student": stu.pk, "issue_date": str(today), "due_date": str(today),
+            "line_description": "TEST Fee", "line_amount": "5000"})
+        assert r.status_code == 302, r.content[:500]
+        inv = m.Invoice.objects.filter(tenant=self.t, student=stu, lines__description="TEST Fee").first()
+        assert inv is not None and inv.total == Decimal("5000")
+        pay = m.Payment.objects.create(tenant=self.t, invoice=inv, amount=Decimal("5000"), method="cash")
+        assert inv.balance == Decimal("0")
+        r = self.client.post(f"/portal/accountant/manage/payment/{pay.pk}/delete/", follow=True)
+        assert b"Undo" in r.content
+        pay.refresh_from_db(); assert pay.is_reversed
+        assert m.Invoice.objects.get(pk=inv.pk).balance == Decimal("5000")
+        self.client.post(f"/portal/accountant/manage/payment/{pay.pk}/undo/")
+        assert m.Invoice.objects.get(pk=inv.pk).balance == Decimal("0")
+    def test_teacher_lms_own_course_only_and_admissions_undo(self):
+        self._login("demo_teacher")
+        r = self.client.get("/portal/teacher/assignments/")
+        assert b"My Quizzes" in r.content and b"Create Quiz" in r.content
+        # teacher cannot edit staff (students=view)
+        staff = m.Staff.objects.filter(tenant=self.t).first()
+        r = self.client.post(f"/portal/teacher/manage/staff/{staff.pk}/delete/")
+        assert r.status_code == 403
+        # principal: admission approve then undo decision
+        self._login("demo_principal")
+        app = m.AdmissionApplication.objects.filter(tenant=self.t, status="pending").first()
+        if app is None:
+            app = m.AdmissionApplication.objects.create(tenant=self.t, applicant_name="TEST Applicant")
+        self.client.post("/portal/principal/admissions/", {"application": app.pk, "action": "approve"})
+        app.refresh_from_db(); assert app.status == "approved"
+        self.client.post(f"/portal/principal/manage/admission/{app.pk}/action/undo-decision/")
+        app.refresh_from_db(); assert app.status == "pending"
+    def test_super_head_institution_add_archive_undo(self):
+        self._login("demo_superhead")
+        r = self.client.get("/portal/super-head/institutions/")
+        assert b"Add Institution" in r.content
+        r = self.client.post("/portal/super-head/manage/institution/add/", {
+            "name": "TEST New School", "slug": "", "plan": "", "subscription_status": "trial", "currency": "PKR"})
+        assert r.status_code == 302, r.content[:500]
+        inst = m.Tenant.objects.get(name="TEST New School")
+        assert inst.slug == "test-new-school"
+        self.client.post(f"/portal/super-head/manage/institution/{inst.pk}/delete/")
+        inst.refresh_from_db(); assert inst.is_deleted
+        self.client.post(f"/portal/super-head/manage/institution/{inst.pk}/undo/")
+        inst.refresh_from_db(); assert not inst.is_deleted
+    def test_all_role_pages_load_with_crud_buttons(self):
+        from core import visibility as vis
+        users = {"super-head": "demo_superhead", "director": "demo_director", "owner": "demo_owner",
+                 "principal": "demo_principal", "admin": "demo_admin", "accountant": "demo_accountant",
+                 "teacher": "demo_teacher", "student": "demo_student", "guardian": "demo_guardian"}
+        for portal, username in users.items():
+            self._login(username)
+            for slug, _label, _mod, _mono in vis.PORTAL_PAGES[portal]:
+                r = self.client.get(f"/portal/{portal}/{slug}/")
+                assert r.status_code == 200, (portal, slug, r.status_code)
+        # Owner sees the headline Add buttons Ali asked for.
+        self._login("demo_owner")
+        assert b"Add Teacher / Staff" in self.client.get("/portal/owner/staff/").content
+        assert b"Add Student" in self.client.get("/portal/owner/students/").content
+        assert b"Add Class" in self.client.get("/portal/owner/classes/").content
+        assert b"Add Period" in self.client.get("/portal/owner/timetable/").content
+        assert b"Create Exam" in self.client.get("/portal/owner/exams/").content
+        assert b"Add Book" in self.client.get("/portal/owner/operations/").content
+        assert b"Create Invoice" in self.client.get("/portal/owner/fees/").content
+        # Director (view-only on students/fees) sees no Add buttons there.
+        self._login("demo_director")
+        assert b"Add Student" not in self.client.get("/portal/director/students/").content
+        assert b"Create Invoice" not in self.client.get("/portal/director/fees/").content

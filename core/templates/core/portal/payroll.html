@@ -1,5 +1,8 @@
 {% extends "core/portal/base.html" %}{% load humanize %}
 {% block content %}
+{% if can_edit.payroll %}<p class="no-print" style="margin-bottom:16px">
+  <a class="btn" href="/portal/{{ portal }}/manage/payrollperiod/add/">+ New Payroll Period</a>
+  <a class="btn ghost" href="/portal/{{ portal }}/manage/staffsalary/add/">+ Set Staff Salary</a></p>{% endif %}
 {% if period %}
 <div class="card no-print">
   <h3>Payroll Period — {{ period }} <span class="pill {% if period.status == 'approved' %}green{% elif period.status == 'paid' %}blue{% else %}orange{% endif %}">{{ period.get_status_display }}</span></h3>
@@ -9,6 +12,9 @@
     {% if can_approve and period.status == "draft" %}<button class="btn small ghost" name="action" value="approve">Approve Payroll</button>{% endif %}
   </form>
   {% endif %}
+  {% if can_edit.payroll %}<a class="btn small ghost" href="/portal/{{ portal }}/manage/payrollperiod/{{ period.pk }}/edit/">Edit Period</a>
+  <form method="post" action="/portal/{{ portal }}/manage/payrollperiod/{{ period.pk }}/delete/" style="display:inline">{% csrf_token %}
+  <button class="btn small danger" type="submit" onclick="return confirm('Remove this payroll period? You can undo right after.')">Remove</button></form>{% endif %}
   <button class="btn small ghost" style="float:right" onclick="window.print()">Print Payslips</button>
 </div>
 <div class="card">
@@ -24,5 +30,18 @@
 </div>
 {% else %}
 <div class="card"><div class="empty">No payroll period has been created yet.</div></div>
+{% endif %}
+{% if can_edit.payroll %}
+<div class="card no-print"><h3>Staff Salaries</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Staff</th><th>Basic Salary</th><th>Actions</th></tr>
+    {% for sal in salaries %}<tr><td><b style="color:#fff">{{ sal.staff.full_name }}</b></td>
+    <td>PKR {{ sal.basic_salary|intcomma }}</td>
+    <td style="white-space:nowrap"><a class="btn small ghost" href="/portal/{{ portal }}/manage/staffsalary/{{ sal.pk }}/edit/">Edit</a>
+    <form method="post" action="/portal/{{ portal }}/manage/staffsalary/{{ sal.pk }}/delete/" style="display:inline">{% csrf_token %}
+    <button class="btn small danger" type="submit" onclick="return confirm('Remove this salary record? You can undo right after.')">Remove</button></form></td></tr>
+    {% empty %}<tr><td colspan="3"><div class="empty">No salary records yet.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
 {% endif %}
 {% endblock %}

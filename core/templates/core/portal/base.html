@@ -94,7 +94,7 @@ tr:last-child td{border-bottom:none}
 .btn.ghost{background:transparent;border:1px solid var(--line);color:#C7D8F5}
 .btn.small{padding:6px 14px;font-size:13px}
 .btn.danger{background:linear-gradient(90deg,#EF4444,#B91C1C)}
-input[type=text],input[type=number],input[type=date],input[type=datetime-local],input[type=password],select,textarea{background:#0A1E42;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 12px;font-size:14px;width:100%}
+input[type=text],input[type=number],input[type=date],input[type=datetime-local],input[type=password],input[type=email],input[type=tel],input[type=time],select,textarea{background:#0A1E42;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 12px;font-size:14px;width:100%}
 label.f{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700;margin:0 0 6px}
 .field{margin-bottom:14px}
 .form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
@@ -207,6 +207,13 @@ label.f{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.07
     {% for message in messages %}
     <div class="msg {{ message.tags }}">{{ message }}</div>
     {% endfor %}
+    {% if undo_action %}
+    <div class="msg success no-print" style="display:flex;align-items:center;gap:12px">
+      <span>Mistake? You can undo this.</span>
+      <form method="post" action="{{ undo_action.url }}" style="display:inline">{% csrf_token %}
+        <button class="btn small" type="submit">Undo</button></form>
+    </div>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 </div>

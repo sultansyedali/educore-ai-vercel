@@ -1,5 +1,8 @@
 {% extends "core/portal/base.html" %}
 {% block content %}
+{% if can_edit.exams %}<p class="no-print" style="margin-bottom:16px">
+  <a class="btn" href="/portal/{{ portal }}/manage/exam/add/">+ Create Exam</a>
+  <a class="btn ghost" href="/portal/{{ portal }}/manage/examsubject/add/">+ Add Exam Paper</a></p>{% endif %}
 <div class="card no-print">
   <form method="get">
     <label class="f">Exam Subject</label>

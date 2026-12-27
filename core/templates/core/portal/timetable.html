@@ -1,5 +1,6 @@
 {% extends "core/portal/base.html" %}
 {% block content %}
+{% if can_edit.timetable %}<p class="no-print" style="margin-bottom:16px"><a class="btn" href="/portal/{{ portal }}/manage/timetable/add/">+ Add Period</a></p>{% endif %}
 {% if sections %}
 <div class="card no-print">
   <form method="get">
@@ -22,6 +23,11 @@
         <div class="time">{{ s.start_time|time:"h:i A" }} – {{ s.end_time|time:"h:i A" }} · Period {{ s.period_number }}</div>
         <div class="subj">{{ s.subject.name }}</div>
         <div class="meta">{{ s.teacher.full_name }} · Room {{ s.room.code }}{% if portal == "teacher" %} · {{ s.section.grade.name }} {{ s.section.name }}{% endif %}</div>
+        {% if can_edit.timetable %}<div class="no-print" style="margin-top:8px">
+          <a class="btn small ghost" href="/portal/{{ portal }}/manage/timetable/{{ s.pk }}/edit/">Edit</a>
+          <form method="post" action="/portal/{{ portal }}/manage/timetable/{{ s.pk }}/delete/" style="display:inline">{% csrf_token %}
+          <button class="btn small danger" type="submit" onclick="return confirm('Remove this period? You can undo right after.')">Remove</button></form>
+        </div>{% endif %}
       </div>
       {% empty %}<div class="empty" style="padding:12px">No classes</div>{% endfor %}
     </div>

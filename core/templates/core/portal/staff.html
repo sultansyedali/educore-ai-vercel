@@ -1,12 +1,21 @@
-{% extends "core/portal/base.html" %}
+{% extends "core/portal/base.html" %}{% load humanize %}
 {% block content %}
+{% if can_edit.students %}<p class="no-print" style="margin-bottom:16px"><a class="btn" href="/portal/{{ portal }}/manage/staff/add/">+ Add Teacher / Staff</a></p>{% endif %}
 <div class="card">
-  <h3>Staff <span class="sub">— {{ staff|length }} member(s)</span></h3>
+  <h3>Staff <span class="sub">— {{ staff_rows|length }} member(s)</span></h3>
   <div class="table-wrap"><table>
-    <tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th></tr>
-    {% for s in staff %}
-    <tr><td><b style="color:#fff">{{ s.full_name }}</b></td><td><span class="pill blue">{{ s.get_role_type_display }}</span></td><td>{{ s.email }}</td><td>{{ s.phone }}</td></tr>
-    {% empty %}<tr><td colspan="4"><div class="empty">No staff records yet.</div></td></tr>{% endfor %}
+    <tr><th>Name</th><th>Role</th><th>Department / Subject</th><th>Email</th><th>Phone</th><th>Salary</th>{% if can_edit.students %}<th class="no-print">Actions</th>{% endif %}</tr>
+    {% for row in staff_rows %}
+    <tr><td><b style="color:#fff">{{ row.staff.full_name }}</b></td><td><span class="pill blue">{{ row.staff.get_role_type_display }}</span></td>
+    <td>{{ row.staff.department }}{% if row.staff.subject %} · {{ row.staff.subject }}{% endif %}</td>
+    <td>{{ row.staff.email }}</td><td>{{ row.staff.phone }}</td>
+    <td>{% if row.salary %}PKR {{ row.salary|intcomma }}{% else %}—{% endif %}</td>
+    {% if can_edit.students %}<td class="no-print" style="white-space:nowrap">
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/staff/{{ row.staff.pk }}/edit/">Edit</a>
+      <form method="post" action="/portal/{{ portal }}/manage/staff/{{ row.staff.pk }}/delete/" style="display:inline">{% csrf_token %}
+      <button class="btn small danger" type="submit" onclick="return confirm('Remove {{ row.staff.full_name }}? You can undo right after.')">Remove</button></form>
+    </td>{% endif %}</tr>
+    {% empty %}<tr><td colspan="7"><div class="empty">No staff records yet.</div></td></tr>{% endfor %}
   </table></div>
 </div>
 {% endblock %}

@@ -24,6 +24,10 @@
   <h3>{{ row.assignment.title }}
     <span class="sub">— {{ row.assignment.course_space.title }} · Due {{ row.assignment.due_date|date:"d M Y" }} · Max {{ row.assignment.max_marks }}</span>
     {% if row.pending %}<span class="pill orange">{{ row.pending }} to grade</span>{% endif %}
+    <span class="no-print" style="float:right">
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/assignment/{{ row.assignment.pk }}/edit/">Edit</a>
+      <form method="post" action="/portal/{{ portal }}/manage/assignment/{{ row.assignment.pk }}/delete/" style="display:inline">{% csrf_token %}
+      <button class="btn small danger" type="submit" onclick="return confirm('Remove this assignment? You can undo right after.')">Remove</button></form></span>
   </h3>
   <div class="table-wrap"><table>
     <tr><th>Student</th><th>Submitted</th><th>Status</th><th>Answer</th><th class="no-print">Grade</th></tr>
@@ -49,4 +53,19 @@
 {% empty %}
 <div class="card"><div class="empty">No assignments yet — upload your first one above.</div></div>
 {% endfor %}
+<div class="card">
+  <h3>My Quizzes <span class="no-print" style="float:right">
+    <a class="btn small" href="/portal/{{ portal }}/manage/quiz/add/">+ Create Quiz</a>
+    <a class="btn small ghost" href="/portal/{{ portal }}/manage/quizquestion/add/">+ Add Question</a></span></h3>
+  <div class="table-wrap"><table>
+    <tr><th>Quiz</th><th>Course</th><th>Questions</th><th class="no-print">Actions</th></tr>
+    {% for q in quizzes %}<tr><td><b style="color:#fff">{{ q.title }}</b></td><td>{{ q.course_space.title }}</td>
+    <td>{{ q.questions.count }}</td>
+    <td class="no-print" style="white-space:nowrap">
+      <a class="btn small ghost" href="/portal/{{ portal }}/manage/quiz/{{ q.pk }}/edit/">Edit</a>
+      <form method="post" action="/portal/{{ portal }}/manage/quiz/{{ q.pk }}/delete/" style="display:inline">{% csrf_token %}
+      <button class="btn small danger" type="submit" onclick="return confirm('Remove this quiz? You can undo right after.')">Remove</button></form></td></tr>
+    {% empty %}<tr><td colspan="4"><div class="empty">No quizzes yet — create your first one above.</div></td></tr>{% endfor %}
+  </table></div>
+</div>
 {% endblock %}
