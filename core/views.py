@@ -841,18 +841,28 @@ def web_login(request):
     captcha_a = captcha_b = None
     if captcha_required:
         captcha_a, captcha_b = _captcha_challenge(request)
+    # Landing page demo-role buttons link here with ?u=<demo username>.
+    # Whitelist only, so the field is never prefilled with arbitrary input.
+    _demo_users = {"demo_admin", "demo_accountant", "demo_teacher",
+                   "demo_student", "demo_guardian", "demo_superhead"}
+    prefill = request.GET.get("u", "")
+    if prefill not in _demo_users:
+        prefill = ""
     return render(request, "core/login.html",
                   {"error": error, "next": nxt, "captcha_required": captcha_required,
-                   "captcha_a": captcha_a, "captcha_b": captcha_b})
+                   "captcha_a": captcha_a, "captcha_b": captcha_b,
+                   "prefill_username": prefill})
 
 
 def web_logout(request):
     auth_logout(request)
     return redirect("/login/")
 
-@login_required
 def dashboard(request):
-    """Root: send every role to its own portal home."""
+    """Root: guests see the public landing page; signed-in users go to
+    their own portal home."""
+    if not request.user.is_authenticated:
+        return render(request, "core/landing.html")
     from .visibility import portal_home_url
     tenant=get_tenant(request)
     role=get_role(request,tenant)

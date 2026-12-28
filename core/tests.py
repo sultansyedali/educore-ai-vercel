@@ -790,9 +790,11 @@ class SecurityHardeningTests(TestCase):
         r6=self.c.post("/api/v1/auth/login/",{"username":"sec_owner","password":"WrongPass@999"},format="json")
         assert r6.status_code==429, r6.status_code
     def test_security_headers_on_dashboard(self):
-        # Dashboard is login-protected now: anonymous is redirected, headers checked on login page + authed dashboard
+        # Anonymous root is the public landing page now (client testing
+        # phase); headers checked there + login page + authed dashboard
         r0=self.client.get("/")
-        assert r0.status_code==302 and r0.headers.get("Location","").startswith("/login/"), r0.status_code
+        assert r0.status_code==200 and "EduCore AI" in r0.content.decode(), r0.status_code
+        assert r0.headers.get("X-Content-Type-Options")=="nosniff", r0.headers
         assert self.client.login(username="sec_owner",password="Strong@12345")
         r=self.client.get("/",follow=True)
         assert r.status_code==200
@@ -821,23 +823,26 @@ class WebAuthTests(TestCase):
         self.t1=m.Tenant.objects.create(name="Web School",slug="web-school",plan=self.plan,subscription_status="active")
         self.owner=User.objects.create_user("web_owner",password="<redacted>")
         m.Membership.objects.create(user=self.owner,tenant=self.t1,role="admin")
-    def test_anonymous_root_redirects_to_login(self):
+    def test_anonymous_root_shows_landing(self):
+        # Client testing phase: guest root = public landing with demo roles
         r=self.client.get("/")
-        assert r.status_code==302, r.status_code
-        assert r.headers.get("Location","").startswith("/login/"), r.headers.get("Location")
+        assert r.status_code==200, r.status_code
+        assert "Try the Live Demo" in r.content.decode()
     def test_login_page_get_200(self):
         r=self.client.get("/login/")
         assert r.status_code==200, r.status_code
         body=r.content.decode()
         assert "EduCore AI" in body and 'name="password"' in body and 'name="username"' in body
-        # No credentials may be pre-filled anywhere on the login page
-        assert "WebPass@12345" not in body and "Demo@12345" not in body
+        # Real credentials never show; demo password is shown on purpose
+        # during the client testing phase (Ali's order, 28 Dec 2026)
+        assert "WebPass@12345" not in body and "Demo@12345" in body
     def test_wrong_password_generic_error_no_session(self):
         r=self.client.post("/login/",{"username":"web_owner","password":"WrongPass@999"})
         assert r.status_code==200, r.status_code
         assert "Invalid username or password." in r.content.decode()
+        # No session: root stays the public landing, no portal redirect
         r2=self.client.get("/")
-        assert r2.status_code==302, r2.status_code
+        assert r2.status_code==200 and "Try the Live Demo" in r2.content.decode()
         # Unknown user gets the SAME generic error (no enumeration)
         r3=self.client.post("/login/",{"username":"no_such_user","password":"WrongPass@999"})
         assert "Invalid username or password." in r3.content.decode()
@@ -857,7 +862,9 @@ class WebAuthTests(TestCase):
         assert self.client.get("/",follow=True).status_code==200
         r=self.client.post("/logout/")
         assert r.status_code==302 and r.headers.get("Location","").startswith("/login/"), r.status_code
-        assert self.client.get("/").status_code==302
+        # Logged out: root is the public landing again, portal stays locked
+        assert self.client.get("/").status_code==200
+        assert self.client.get("/portal/admin/dashboard/").status_code==302
     def test_web_login_throttle_locks_after_five_failures(self):
         # No hard lock anymore: after repeated failures a math CAPTCHA is
         # required, and the correct password + CAPTCHA still gets in.
@@ -868,7 +875,7 @@ class WebAuthTests(TestCase):
                 assert r.status_code==200, (i, r.status_code)
             assert "Quick check" in r.content.decode()
             r6=self.client.post("/login/",{"username":"web_owner","password":"<redacted>"})
-            assert r6.status_code==200 and self.client.get("/").status_code==302
+            assert r6.status_code==200 and self.client.get("/").status_code==200
             answer=self.client.session["captcha_a"]+self.client.session["captcha_b"]
             r7=self.client.post("/login/",{"username":"web_owner","password":"<redacted>","captcha_answer":str(answer)})
             assert r7.status_code==302, r7.status_code
@@ -1613,3 +1620,38 @@ class BootstrapTests(TestCase):
                 patch("core.bootstrap.MARKER_PATH", __file__):
             assert mw(request) == "response"
         assert calls == [1]
+
+class LandingLoginTests(TestCase):
+    """Client testing phase: public landing + demo-role login buttons."""
+    def test_guest_root_sees_landing_with_demo_roles(self):
+        r = self.client.get("/")
+        assert r.status_code == 200, r.status_code
+        body = r.content.decode()
+        for text in ("EduCore AI", "one simple system", "Fees &amp; Receipts",
+                     "Report Cards", "demo_admin", "demo_teacher",
+                     "demo_student", "Demo@12345", "/login/?u=demo_admin"):
+            assert text in body, text
+
+    def test_login_page_demo_buttons_and_prefill(self):
+        r = self.client.get("/login/")
+        assert r.status_code == 200
+        body = r.content.decode()
+        for text in ("Tap a Role", "demo_accountant", "demo_guardian",
+                     "demo_superhead", "Demo@12345", "Testing phase only"):
+            assert text in body, text
+        r2 = self.client.get("/login/?u=demo_teacher")
+        assert 'value="demo_teacher"' in r2.content.decode()
+        # Whitelist: arbitrary prefill kabhi nahi
+        r3 = self.client.get("/login/?u=evil_user")
+        assert 'value="evil_user"' not in r3.content.decode()
+
+    def test_signed_in_root_still_redirects_to_portal(self):
+        plan = m.Plan.objects.create(name="LandingPlan", max_students=10, max_staff=10)
+        tenant = m.Tenant.objects.create(name="Landing School", slug="landing",
+                                         plan=plan, subscription_status="active")
+        user = User.objects.create_user("landing_admin", password="LandingPass123")
+        m.Membership.objects.create(user=user, tenant=tenant, role="admin")
+        self.client.force_login(user)
+        r = self.client.get("/")
+        assert r.status_code == 302, r.status_code
+        assert "/portal/admin/" in r.url, r.url

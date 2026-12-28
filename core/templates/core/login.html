@@ -4,41 +4,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign In — EduCore AI</title>
+<meta name="description" content="Sign in to EduCore AI — school management for students, fees, attendance, exams and report cards.">
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#0A1A33">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;
 background:radial-gradient(900px 500px at 15% 10%,#16407E 0%,transparent 60%),radial-gradient(800px 500px at 90% 90%,#0C4A5E 0%,transparent 55%),linear-gradient(160deg,#0A1A33,#060F22);color:#EAF1FF}
-.card{width:min(430px,100%);background:rgba(16,38,77,.72);backdrop-filter:blur(14px);border:1px solid #1E3A6E;border-radius:22px;padding:38px 34px;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.card{width:min(460px,100%);background:rgba(16,38,77,.72);backdrop-filter:blur(14px);border:1px solid #1E3A6E;border-radius:22px;padding:36px 34px;box-shadow:0 30px 80px rgba(0,0,0,.55)}
 .logo{display:flex;align-items:center;gap:12px;margin-bottom:8px}
 .logo .mark{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#2D7FF9,#12B5A5);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:900;color:#fff}
 .logo h1{font-size:25px;color:#fff}
 .logo small{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#9DB4D8;font-weight:700}
-.sub{color:#B9CBEA;font-size:14.5px;margin:12px 0 24px;line-height:1.5}
+.sub{color:#B9CBEA;font-size:14.5px;margin:12px 0 22px;line-height:1.55}
 .err{background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.5);color:#FCA5A5;border-radius:12px;padding:12px 14px;font-size:14px;font-weight:600;margin-bottom:16px}
 label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#9DB4D8;font-weight:700;margin:0 0 7px}
 .field{margin-bottom:16px}
 input{width:100%;background:rgba(10,30,66,.85);border:1px solid #1E3A6E;border-radius:12px;color:#EAF1FF;padding:13px 15px;font-size:15px;outline:none}
 input:focus{border-color:#2D7FF9}
-button{width:100%;background:linear-gradient(90deg,#2D7FF9,#1D6FE0);color:#fff;border:none;border-radius:999px;padding:14px;font-size:16px;font-weight:800;cursor:pointer;margin-top:6px}
-button:hover{filter:brightness(1.12)}
-.foot{text-align:center;color:#7E97C2;font-size:12.5px;margin-top:22px}
-.roles{display:flex;flex-wrap:wrap;gap:7px;margin-top:18px;justify-content:center}
-.roles span{font-size:11.5px;font-weight:700;color:#B9CBEA;border:1px solid #1E3A6E;border-radius:999px;padding:5px 11px}
+button.submit{width:100%;background:linear-gradient(90deg,#2D7FF9,#1D6FE0);color:#fff;border:none;border-radius:999px;padding:14px;font-size:16px;font-weight:800;cursor:pointer;margin-top:6px}
+button.submit:hover{filter:brightness(1.12)}
+.demo{margin-top:26px;border-top:1px solid #1E3A6E;padding-top:20px}
+.demo h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#9DB4D8;text-align:center;margin-bottom:14px}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.roles button{background:rgba(10,30,66,.7);border:1px solid #2A4A82;color:#EAF1FF;border-radius:14px;padding:11px 8px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}
+.roles button small{display:block;font-size:11px;color:#8FA8CF;font-weight:600;margin-top:2px}
+.roles button:hover,.roles button.active{border-color:#2D7FF9;background:rgba(45,127,249,.18)}
+.note{text-align:center;color:#8FA8CF;font-size:12.5px;margin-top:16px;line-height:1.55}
+.foot{text-align:center;color:#7E97C2;font-size:12.5px;margin-top:20px}
+.foot a{color:#9DB4D8}
+@media(max-width:480px){.card{padding:28px 20px}.roles{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
 <main class="card">
   <div class="logo"><span class="mark">EC</span><h1>EduCore AI<small>Campus Management Solution</small></h1></div>
-  <p class="sub">Sign in to your portal — students, teachers, accountants and management each get their own dashboard.</p>
+  <p class="sub">Students, fees, attendance, exams and report cards — sign in to your portal. Every role gets its own dashboard.</p>
   {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
   <form method="post">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ next }}">
     <div class="field">
       <label for="id_username">Username</label>
-      <input id="id_username" name="username" type="text" required autofocus autocomplete="username" placeholder="Enter your username">
+      <input id="id_username" name="username" type="text" required autofocus autocomplete="username" placeholder="Enter your username" value="{{ prefill_username }}">
     </div>
     <div class="field">
       <label for="id_password">Password</label>
@@ -50,13 +58,39 @@ button:hover{filter:brightness(1.12)}
       <input id="id_captcha" name="captcha_answer" type="number" required autocomplete="off" placeholder="Your answer">
     </div>
     {% endif %}
-    <button type="submit" aria-label="Log in">Log in</button>
+    <button class="submit" type="submit" aria-label="Log in">Log in</button>
   </form>
-  <div class="roles">
-    <span>Student</span><span>Teacher</span><span>Accountant</span><span>Admin</span><span>Guardian</span><span>Super Head</span>
-  </div>
-  <p class="foot">EduCore AI — Smarter Education. A Brighter Future.</p>
+
+  <section class="demo">
+    <h2>Testing Demo — Tap a Role to Fill Login</h2>
+    <div class="roles">
+      <button type="button" data-user="demo_admin">Admin<small>demo_admin</small></button>
+      <button type="button" data-user="demo_accountant">Accountant<small>demo_accountant</small></button>
+      <button type="button" data-user="demo_teacher">Teacher<small>demo_teacher</small></button>
+      <button type="button" data-user="demo_student">Student<small>demo_student</small></button>
+      <button type="button" data-user="demo_guardian">Guardian<small>demo_guardian</small></button>
+      <button type="button" data-user="demo_superhead">Super Head<small>demo_superhead</small></button>
+    </div>
+    <p class="note">Demo password for every role: <strong>Demo@12345</strong> — tap a role and it fills in for you.<br>
+    Testing phase only: for a real school, private accounts and passwords will be set up and this demo access removed.</p>
+  </section>
+
+  <p class="foot"><a href="/">About EduCore AI</a> · Smarter Education. A Brighter Future.</p>
 </main>
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/service-worker.js').catch(function(){});}</script>
+<script>
+(function(){
+  var u=document.getElementById('id_username'), p=document.getElementById('id_password');
+  var btns=document.querySelectorAll('.roles button');
+  function fill(name,btn){
+    u.value=name; p.value='Demo@12345';
+    btns.forEach(function(b){b.classList.remove('active');});
+    if(btn)btn.classList.add('active');
+    p.focus();
+  }
+  btns.forEach(function(b){b.addEventListener('click',function(){fill(b.getAttribute('data-user'),b);});});
+  if(u.value){btns.forEach(function(b){if(b.getAttribute('data-user')===u.value)fill(u.value,b);});}
+})();
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/service-worker.js').catch(function(){});}
+</script>
 </body>
 </html>
